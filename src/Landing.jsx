@@ -5,6 +5,7 @@ import "./Landing.css";
 import { apiUrl } from "./api/config.js";
 import { FishThumb } from "./components/FishPhoto.jsx";
 import FishProfileModal from "./components/FishProfileModal.jsx";
+import Icon from "./components/Icon.jsx";
 
 const peso = (value) =>
   `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -138,9 +139,9 @@ function Landing({ onGetStarted, onRegister }) {
   };
 
   const audiences = [
-    { icon: "🐟", title: "Fish Vendors", desc: "Check the suggested prices, compute fair selling amounts, and suggest a price with your reason when the market changes." },
-    { icon: "✔", title: "LGU Officers", desc: "Publish each day's price from the price history and the vendors' suggestions and reasons, and approve vendor accounts." },
-    { icon: "📈", title: "Administrators", desc: "Manage users, species and markets, watch price forecasts, and generate reports." },
+    { icon: "fish", title: "Fish Vendors", desc: "Check the suggested prices, compute fair selling amounts, and suggest a price with your reason when the market changes." },
+    { icon: "shield", title: "LGU Officers", desc: "Publish each day's price from the price history and the vendors' suggestions and reasons, and approve vendor accounts." },
+    { icon: "trend", title: "Administrators", desc: "Manage users, species and markets, watch price forecasts, and generate reports." },
   ];
 
   return (
@@ -240,14 +241,15 @@ function Landing({ onGetStarted, onRegister }) {
           under Older prices. Tap a fish for its details.
         </p>
         <div id="price-board-top" />
-        {marketNames.length > 0 && (
+        {marketNames.length === 1 && (
+          <p className="market-strip-label">Prices from <strong>{marketNames[0]}</strong></p>
+        )}
+        {marketNames.length > 1 && (
           <div className="market-strip" role="group" aria-label="Market">
-            <span className="market-strip-label">📍 Prices from</span>
-            {marketNames.length > 1 && (
-              <button type="button" className={marketView === "" ? "active" : ""} onClick={() => { setMarketView(""); setPricePage(1); }}>All markets</button>
-            )}
+            <span className="market-strip-label">Prices from</span>
+            <button type="button" className={marketView === "" ? "active" : ""} onClick={() => { setMarketView(""); setPricePage(1); }}>All markets</button>
             {marketNames.map((m) => (
-              <button type="button" key={m} className={marketView === m || marketNames.length === 1 ? "active" : ""}
+              <button type="button" key={m} className={marketView === m ? "active" : ""}
                 onClick={() => { setMarketView(m); setPricePage(1); }}>{m}</button>
             ))}
           </div>
@@ -286,10 +288,10 @@ function Landing({ onGetStarted, onRegister }) {
               >
                 <FishThumb fish={{ id: p.fish_id, name: p.fish_name, has_photo: p.has_photo, updated_at: p.updated_at }} size={54} />
                 <div>
-                  {p.market && <em className="price-market">📍 {p.market}</em>}
+                  {p.market && <em className="price-market">{p.market}</em>}
                   <strong>{p.fish_name}</strong>
                   <span>{p.municipality_name}</span>
-                  {p.stall_count > 0 && <span className="price-stalls">🏪 Sold at {p.stall_count} stall{p.stall_count === 1 ? "" : "s"}</span>}
+                  {p.stall_count > 0 && <span className="price-stalls">Sold at {p.stall_count} stall{p.stall_count === 1 ? "" : "s"}</span>}
                   <span className={`price-date${p.recorded_date === latestDate ? " is-latest" : ""}`}>
                     {p.recorded_date === latestDate ? `Latest · ${formatDate(p.recorded_date)}` : `Last checked ${formatDate(p.recorded_date)}`}
                   </span>
@@ -339,7 +341,7 @@ function Landing({ onGetStarted, onRegister }) {
         <div className="audience-grid">
           {audiences.map((a) => (
             <div className="audience-card" key={a.title}>
-              <span className="audience-icon">{a.icon}</span>
+              <span className="landing-icon"><Icon name={a.icon} size={22} /></span>
               <strong>{a.title}</strong>
               <p>{a.desc}</p>
             </div>
@@ -354,9 +356,17 @@ function Landing({ onGetStarted, onRegister }) {
         <span className="section-eyebrow">Get in touch</span>
         <h2>Contact Us</h2>
         <div className="contact-grid">
-          <div><span>📍</span><strong>Address</strong><p>Pasil Fish Market, Cebu City, Philippines</p></div>
-          <div><span>✉️</span><strong>Email</strong><p>support@aquatimbang.ph</p></div>
-          <div><span>📞</span><strong>Phone</strong><p>(032) 000 0000</p></div>
+          {[
+            ["pin", "Address", "Pasil Fish Market, Cebu City, Philippines"],
+            ["mail", "Email", "support@aquatimbang.ph"],
+            ["phone", "Phone", "(032) 000 0000"],
+          ].map(([icon, label, text]) => (
+            <div key={label}>
+              <span className="landing-icon"><Icon name={icon} size={22} /></span>
+              <strong>{label}</strong>
+              <p>{text}</p>
+            </div>
+          ))}
         </div>
         </div>
         )}
