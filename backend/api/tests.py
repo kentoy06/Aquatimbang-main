@@ -679,6 +679,25 @@ class ProfileAndSummaryTests(TestCase):
         rows = APIClient().get("/api/public/summary/").data["today_prices"]
         self.assertEqual([(r["fish_name"], str(r["price_per_kg"])) for r in rows], [("Tamban", "95.00")])
 
+    def test_public_summary_featured_prices_rank_by_weekly_change(self):
+        from datetime import timedelta
+        city = Municipality.objects.create(name="Cebu City", province="Cebu")
+        today = timezone.localdate()
+        # (fish, price a week ago, price now, days ago for the new price)
+        rows = [("Alumahan", "100", "101", 0), ("Bangus", "100", "130", 2), ("Tamban", "100", "90", 1),
+                ("Yellow Fin", "100", "105", 0), ("Galunggong", "100", "100", 3)]
+        for name, before, now, days in rows:
+            fish = FishSpecies.objects.create(name=name)
+            PriceRecord.objects.create(fish_species=fish, municipality=city, price_per_kg=Decimal(before), recorded_date=today - timedelta(days=days + 8), status="published")
+            PriceRecord.objects.create(fish_species=fish, municipality=city, price_per_kg=Decimal(now), recorded_date=today - timedelta(days=days), status="published")
+        FishSpecies.objects.create(name="Danggit")
+        PriceRecord.objects.create(fish_species=FishSpecies.objects.get(name="Danggit"), municipality=city, price_per_kg=Decimal("300"), recorded_date=today, status="published")
+        featured = APIClient().get("/api/public/summary/").data["featured_prices"]
+        self.assertEqual(
+            [(r["fish_name"], r["weekly_change_percent"]) for r in featured],
+            [("Bangus", 30.0), ("Tamban", -10.0), ("Yellow Fin", 5.0), ("Alumahan", 1.0)],
+        )
+
 
 class FisherfolkListTests(TestCase):
     """LGU Officers see only vendors from their own municipality."""

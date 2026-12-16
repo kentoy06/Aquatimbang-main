@@ -1915,6 +1915,66 @@ def _market_label(source):
     return text[:80]
 
 
+
+FEATURED_PRICE_COUNT = 4
+
+
+def _featured_prices(board_rows):
+    """
+    Pick the landing page highlight cards from the current public prices:
+    one card per fish, biggest change from a week earlier first, then the
+    newest prices. Prices without a week-earlier price come last.
+    """
+    from datetime import timedelta
+    current = [row for row in board_rows if row.get("current")]
+    if not current:
+        return []
+    # Load the price history needed for the weekly change in one query.
+    oldest = min(row["recorded_date"] for row in current) - timedelta(days=60)
+    history = {}
+    for fish_id, municipality_id, day, price in (
+        PriceRecord.objects.filter(
+            status=PriceRecord.STATUS_PUBLISHED,
+            fish_species_id__in={row["fish_id"] for row in current},
+            recorded_date__gte=oldest,
+        )
+        .order_by("-recorded_date", "-id")
+        .values_list("fish_species_id", "municipality_id", "recorded_date", "price_per_kg")
+    ):
+        history.setdefault((fish_id, municipality_id), []).append((day, price))
+
+    def weekly_change(row):
+        cutoff = row["recorded_date"] - timedelta(days=7)
+        for day, price in history.get((row["fish_id"], row["municipality_id"]), []):
+            if day <= cutoff:
+                if not price:
+                    return None
+                return round(float((row["price_per_kg"] - price) / price * 100), 1)
+        return None
+
+    best = {}
+    for row in current:
+        card = {
+            key: row[key]
+            for key in (
+                "fish_id", "fish_name", "scientific_name", "has_photo", "updated_at",
+                "municipality_id", "market_id", "municipality_name", "market",
+                "price_per_kg", "recorded_date",
+            )
+        }
+        card["weekly_change_percent"] = weekly_change(row)
+        rank = (
+            card["weekly_change_percent"] is None,
+            -abs(card["weekly_change_percent"] or 0),
+            -card["recorded_date"].toordinal(),
+            card["municipality_name"],
+        )
+        if row["fish_id"] not in best or rank < best[row["fish_id"]][0]:
+            best[row["fish_id"]] = (rank, card)
+    ranked = sorted(best.values(), key=lambda item: (item[0], item[1]["fish_name"]))
+    return [card for _, card in ranked[:FEATURED_PRICE_COUNT]]
+
+
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def public_summary(request):
@@ -1929,44 +1989,9 @@ def public_summary(request):
         .values_list("recorded_date", flat=True)
         .first()
     )
-    # Two most recent published prices, with the change from a week earlier.
+    # Highlight cards ("featured_prices") are picked further down, from the
+    # current prices on the public board.
     featured = []
-    if latest:
-        from datetime import timedelta
-        published = PriceRecord.objects.filter(status=PriceRecord.STATUS_PUBLISHED)
-        for record in (
-            published.filter(recorded_date=latest)
-            .select_related("fish_species", "municipality", "market")
-            .order_by("fish_species__name", "municipality__name")[:2]
-        ):
-            week_ago = (
-                published.filter(
-                    fish_species_id=record.fish_species_id,
-                    municipality_id=record.municipality_id,
-                    recorded_date__lte=record.recorded_date - timedelta(days=7),
-                )
-                .order_by("-recorded_date", "-id")
-                .first()
-            )
-            change = None
-            if week_ago and week_ago.price_per_kg:
-                change = round(
-                    float((record.price_per_kg - week_ago.price_per_kg) / week_ago.price_per_kg * 100), 1
-                )
-            featured.append({
-                "fish_id": record.fish_species_id,
-                "fish_name": record.fish_species.name,
-                "scientific_name": record.fish_species.scientific_name,
-                "has_photo": bool(record.fish_species.photo),
-                "updated_at": record.fish_species.updated_at.isoformat(),
-                "municipality_id": record.municipality_id,
-                "market_id": record.market_id,
-                "municipality_name": record.municipality.name,
-                "market": record.market.name if record.market_id else _market_label(record.source),
-                "price_per_kg": record.price_per_kg,
-                "recorded_date": record.recorded_date,
-                "weekly_change_percent": change,
-            })
     # Latest official price per fish and municipality, for the public
     # "Today's Prices" board. Every active fish with a published price is
     # shown (with its date), however old the price is.
@@ -2030,6 +2055,7 @@ def public_summary(request):
             row["stall_count"] = seller_counts.get((row["fish_id"], row["municipality_id"]), 0)
         # Newest prices first, then by fish name.
         today_prices.sort(key=lambda row: (-row["recorded_date"].toordinal(), row["fish_name"], row["municipality_name"]))
+        featured = _featured_prices(today_prices)
     return Response(
         {
             "featured_prices": featured,

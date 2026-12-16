@@ -350,19 +350,46 @@ html, body, #root {
   right: 80px;
   bottom: 110px;
   display: grid;
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 12px;
+  max-width: 560px;
+}
+
+.hero-cards-label,
+.hero-cards-all {
+  grid-column: 1 / -1;
+}
+
+.hero-cards-all {
+  justify-self: end;
+  padding: 6px 4px;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffb07a;
+  cursor: pointer;
+}
+
+.hero-cards-all:hover,
+.hero-cards-all:focus-visible {
+  text-decoration: underline;
+  outline: none;
 }
 
 .hero-price-card {
-  min-width: 250px;
-  padding: 16px 20px;
+  min-width: 0;
+  padding: 14px 18px;
   border-radius: 18px;
   background: rgba(7, 26, 43, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.14);
   backdrop-filter: blur(12px);
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.3);
   /* The cards are buttons that open the fish's details. */
-  display: block;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
   text-align: left;
   font: inherit;
   color: #fff;
@@ -376,10 +403,6 @@ html, body, #root {
   background: rgba(7, 26, 43, 0.78);
   border-color: rgba(255, 176, 122, 0.6);
   outline: none;
-}
-
-.hero-price-card:nth-child(2) {
-  margin-left: 46px;
 }
 
 .hero-price-card span {
@@ -413,6 +436,17 @@ html, body, #root {
 
 .hero-price-card em.down {
   color: #7be3c3;
+}
+
+.hero-price-card em.same {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.hero-price-date {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .hero-side-label {
