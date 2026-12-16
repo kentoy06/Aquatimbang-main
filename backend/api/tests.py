@@ -1323,6 +1323,27 @@ class PriceCorrectionAndSettingsTests(TestCase):
         too_low = client.post(f"/api/prices/{self.published.pk}/correct/", {"price_per_kg": "10", "reason_category": "encoding_error", "reason": "Typed one digit wrong; the DVMF sheet shows the correct price."}, format="json")
         self.assertEqual(too_low.status_code, 400)
 
+    def test_admin_sets_markup_limits(self):
+        admin = self.client_for("Administrator")
+        vendor_view = self.client_for("Fish Vendor").get("/api/system-settings/").data
+        self.assertEqual(vendor_view["fair_markup_percent"], "20.00")
+        self.assertEqual(vendor_view["high_markup_percent"], "30.00")
+        self.assertEqual(vendor_view["markup_basis"], "")
+        self.assertEqual(self.client_for("Fish Vendor").patch("/api/system-settings/", {"fair_markup_percent": "50"}, format="json").status_code, 403)
+        # The too-high limit must stay above the fair markup.
+        bad = admin.patch("/api/system-settings/", {"fair_markup_percent": "35"}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("high_markup_percent", bad.data)
+        self.assertEqual(admin.patch("/api/system-settings/", {"fair_markup_percent": "0"}, format="json").status_code, 400)
+        ok = admin.patch("/api/system-settings/", {
+            "fair_markup_percent": "18", "high_markup_percent": "28",
+            "markup_basis": "  Survey of 25 vendors,\n Carbon Market  ",
+        }, format="json")
+        self.assertEqual(ok.status_code, 200)
+        saved = SystemSetting.load()
+        self.assertEqual((saved.fair_markup_percent, saved.high_markup_percent), (Decimal("18"), Decimal("28")))
+        self.assertEqual(saved.markup_basis, "Survey of 25 vendors, Carbon Market")
+
     def test_admin_changes_price_range(self):
         admin = self.client_for("Administrator")
         self.assertEqual(self.client_for("Fish Vendor").get("/api/system-settings/").data["min_price_per_kg"], "50.00")

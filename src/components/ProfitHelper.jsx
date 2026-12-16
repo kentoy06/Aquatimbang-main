@@ -15,19 +15,45 @@ const num = (value) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
+// The vendor's costs besides the fish itself, each entered for this batch.
+const COST_ITEMS = [
+  { key: "ice", label: "Ice" },
+  { key: "transport", label: "Transport from the fish port" },
+  { key: "stall", label: "Stall rent / market fee" },
+  { key: "labor", label: "Helper / labor" },
+  { key: "packaging", label: "Plastic bags / packaging" },
+  { key: "utilities", label: "Electricity / water" },
+  { key: "other", label: "Other" },
+];
+const NO_COSTS = Object.fromEntries(COST_ITEMS.map((c) => [c.key, ""]));
+
+// Used until the Administrator's settings load (System Configuration).
+const DEFAULT_MARKUP = { fair: 20, high: 30, basis: "" };
+
 /**
  * Work out profit for a batch of fish bought at the fish port (bagsakan).
  * Pure function so it can be tested and reused.
+ *
+ *   cost per kg (break-even) = total cost / kilos that can be sold
+ *   markup %                 = (selling price - cost per kg) / cost per kg x 100
+ *   margin %                 = profit / sales x 100
+ *   suggested price          = cost per kg x (1 + fair markup %), no higher than the LGU price
  */
-export function computeProfit({ boughtKg, buyPerKg, otherCosts = 0, unsoldPct = 0, sellPerKg, lguPrice }) {
-  const totalCost = boughtKg * buyPerKg + otherCosts;
+export function computeProfit({ boughtKg, buyPerKg, otherCosts = 0, unsoldPct = 0, sellPerKg, lguPrice, fairMarkup = DEFAULT_MARKUP.fair }) {
+  const fishCost = boughtKg * buyPerKg;
+  const totalCost = fishCost + otherCosts;
   const sellableKg = boughtKg * (1 - unsoldPct / 100);
   const breakEven = sellableKg > 0 ? totalCost / sellableKg : null;
   const revenue = sellableKg * sellPerKg;
   const profit = revenue - totalCost;
   // Highest buying price per kg that still breaks even at the LGU price.
   const maxBuyPerKg = lguPrice && boughtKg > 0 ? (lguPrice * sellableKg - otherCosts) / boughtKg : null;
+  const fairPrice = breakEven !== null ? breakEven * (1 + fairMarkup / 100) : null;
+  // Cost + the fair markup, capped at the LGU price (but never below cost).
+  let suggestedPrice = fairPrice;
+  if (fairPrice !== null && lguPrice && fairPrice > lguPrice) suggestedPrice = Math.max(lguPrice, breakEven);
   return {
+    fishCost,
     totalCost,
     sellableKg,
     breakEven,
@@ -35,9 +61,41 @@ export function computeProfit({ boughtKg, buyPerKg, otherCosts = 0, unsoldPct = 
     profit,
     profitPerKg: sellableKg > 0 ? profit / sellableKg : null,
     margin: revenue > 0 ? (profit / revenue) * 100 : null,
+    markup: breakEven > 0 ? ((sellPerKg - breakEven) / breakEven) * 100 : null,
+    fairPrice,
+    suggestedPrice,
+    suggestedMarkup: breakEven > 0 && suggestedPrice !== null ? ((suggestedPrice - breakEven) / breakEven) * 100 : null,
     maxBuyPerKg,
   };
 }
+
+/** "loss" below cost, "fair" up to the fair markup, "high" up to the limit, then "too_high". */
+function rateMarkup(markup, { fair, high } = DEFAULT_MARKUP) {
+  if (markup === null || !Number.isFinite(markup)) return null;
+  if (markup < -0.005) return "loss";
+  if (markup <= fair + 0.005) return "fair";
+  if (markup <= high + 0.005) return "high";
+  return "too_high";
+}
+
+function useMarkupLimits() {
+  const [limits, setLimits] = useState(DEFAULT_MARKUP);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE_URL}/system-settings/`, { headers: { Authorization: `Token ${localStorage.getItem("authToken")}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const fair = Number(d?.fair_markup_percent);
+        const high = Number(d?.high_markup_percent);
+        if (!cancelled && fair > 0 && high > fair) setLimits({ fair, high, basis: d.markup_basis || "" });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+  return limits;
+}
+
+const pct = (n) => `${Number(n.toFixed(1))}%`;
 
 function useOutlook(speciesId, municipalityId, enabled) {
   const [state, setState] = useState({ key: "", loading: false, data: null, error: "" });
@@ -71,26 +129,39 @@ function useOutlook(speciesId, municipalityId, enabled) {
 export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice }) {
   const [boughtKg, setBoughtKg] = useState("");
   const [buyPerKg, setBuyPerKg] = useState("");
-  const [otherCosts, setOtherCosts] = useState("");
+  const [costs, setCosts] = useState(NO_COSTS);
+  const [otherNote, setOtherNote] = useState("");
   const [unsoldPct, setUnsoldPct] = useState("");
   const [sellPerKg, setSellPerKg] = useState("");
 
+  const limits = useMarkupLimits();
+  const costValues = Object.fromEntries(COST_ITEMS.map((c) => [c.key, num(costs[c.key]) ?? 0]));
+  const costsValid = Object.values(costValues).every((v) => Number.isFinite(v) && v >= 0);
   const values = {
     boughtKg: num(boughtKg),
     buyPerKg: num(buyPerKg),
-    otherCosts: num(otherCosts) ?? 0,
+    otherCosts: costsValid ? Object.values(costValues).reduce((a, b) => a + b, 0) : NaN,
     unsoldPct: num(unsoldPct) ?? 0,
     sellPerKg: num(sellPerKg) ?? lguPrice,
   };
   const errors = [];
   if (Number.isNaN(values.boughtKg) || values.boughtKg !== null && values.boughtKg <= 0) errors.push(t("Kilos bought must be more than zero."));
   if (Number.isNaN(values.buyPerKg) || values.buyPerKg !== null && values.buyPerKg <= 0) errors.push(t("Buying price must be more than zero."));
-  if (Number.isNaN(values.otherCosts) || values.otherCosts < 0) errors.push(t("Other costs can't be negative."));
+  if (!costsValid) errors.push(t("Costs can't be negative."));
   if (Number.isNaN(values.unsoldPct) || values.unsoldPct < 0 || values.unsoldPct >= 100) errors.push(t("Unsold or spoiled must be from 0 to 99%."));
   if (Number.isNaN(values.sellPerKg) || values.sellPerKg !== null && values.sellPerKg !== undefined && values.sellPerKg <= 0) errors.push(t("Selling price must be more than zero."));
 
   const ready = errors.length === 0 && values.boughtKg > 0 && values.buyPerKg > 0 && values.sellPerKg > 0;
-  const result = ready ? computeProfit({ ...values, lguPrice }) : null;
+  const result = ready ? computeProfit({ ...values, lguPrice, fairMarkup: limits.fair }) : null;
+  const rating = result ? rateMarkup(result.markup, limits) : null;
+  const costLines = result
+    ? [{ key: "fish", label: t("Fish ({kg} kg × {price})", { kg: values.boughtKg, price: peso(values.buyPerKg) }), amount: result.fishCost },
+      ...COST_ITEMS.filter((c) => costValues[c.key] > 0).map((c) => ({
+        key: c.key,
+        label: c.key === "other" && otherNote.trim() ? `${t("Other")}: ${otherNote.trim()}` : t(c.label),
+        amount: costValues[c.key],
+      }))]
+    : [];
   const outlook = useOutlook(speciesId, municipalityId, ready && Boolean(lguPrice));
 
   // Average forecast for the coming week compared with today's LGU price.
@@ -107,7 +178,7 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
   const losing = result && result.profit < 0;
   const lguCoversCost = result && lguPrice && result.breakEven !== null && result.breakEven <= lguPrice;
 
-  const clear = () => { setBoughtKg(""); setBuyPerKg(""); setOtherCosts(""); setUnsoldPct(""); setSellPerKg(""); };
+  const clear = () => { setBoughtKg(""); setBuyPerKg(""); setCosts(NO_COSTS); setOtherNote(""); setUnsoldPct(""); setSellPerKg(""); };
 
   return (
     <div className="config-card profit-helper">
@@ -126,9 +197,21 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
             <div className="form-group"><label htmlFor="ph-buy">{t("Buying price per kg")}</label>
               <div className="input-with-unit"><input id="ph-buy" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={buyPerKg} onChange={(e) => setBuyPerKg(e.target.value)} /><span>₱/kg</span></div>
             </div>
-            <div className="form-group"><label htmlFor="ph-other">{t("Other costs")} <small>({t("ice, transport, stall fee")})</small></label>
-              <div className="input-with-unit"><input id="ph-other" type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={otherCosts} onChange={(e) => setOtherCosts(e.target.value)} /><span>₱</span></div>
-            </div>
+            <fieldset className="profit-costs profit-wide">
+              <legend>{t("Other costs for this batch")} <small>({t("leave blank if none")})</small></legend>
+              <div className="profit-cost-grid">
+                {COST_ITEMS.map((c) => (
+                  <div className="form-group" key={c.key}><label htmlFor={`ph-cost-${c.key}`}>{t(c.label)}</label>
+                    <div className="input-with-unit"><input id={`ph-cost-${c.key}`} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={costs[c.key]} onChange={(e) => setCosts((prev) => ({ ...prev, [c.key]: e.target.value }))} /><span>₱</span></div>
+                  </div>
+                ))}
+                {costValues.other > 0 && (
+                  <div className="form-group"><label htmlFor="ph-cost-note">{t("What is the other cost?")}</label>
+                    <input id="ph-cost-note" type="text" maxLength={60} placeholder={t("e.g. scale fee, cleaning")} value={otherNote} onChange={(e) => setOtherNote(e.target.value)} />
+                  </div>
+                )}
+              </div>
+            </fieldset>
             <div className="form-group"><label htmlFor="ph-unsold">{t("Expected unsold or spoiled")}</label>
               <div className="input-with-unit"><input id="ph-unsold" type="number" inputMode="decimal" min="0" max="99" step="1" placeholder="0" value={unsoldPct} onChange={(e) => setUnsoldPct(e.target.value)} /><span>%</span></div>
             </div>
@@ -158,18 +241,60 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                 </small>
               </div>
 
+              {rating && (
+                <div className={`markup-badge ${rating}`} role="status">
+                  <div>
+                    <span>{t("Your markup")}</span>
+                    <strong>{pct(result.markup)}</strong>
+                  </div>
+                  <p>
+                    <b>
+                      {rating === "fair" && `✅ ${t("Fair")}`}
+                      {rating === "high" && `⚠ ${t("High")}`}
+                      {rating === "too_high" && `⛔ ${t("Too high")}`}
+                      {rating === "loss" && `❌ ${t("Below your cost")}`}
+                    </b>
+                    {rating === "fair" && t("Up to {fair} markup is fair.", { fair: pct(limits.fair) })}
+                    {rating === "high" && t("Above the fair {fair}. Be ready to explain why (e.g. low catch, bad weather).", { fair: pct(limits.fair) })}
+                    {rating === "too_high" && t("Above {high}: buyers and inspectors may see this as overpricing.", { high: pct(limits.high) })}
+                    {rating === "loss" && t("You sell for less than your cost of {cost}/kg.", { cost: peso(result.breakEven) })}
+                  </p>
+                </div>
+              )}
+
               <div className="profit-stats">
                 <div><span>{t("Total cost")}</span><strong>{peso(result.totalCost)}</strong></div>
                 <div><span>{t("Expected sales")}</span><strong>{peso(result.revenue)}</strong></div>
-                <div><span>{t("Break-even price")}</span><strong>{peso(result.breakEven)}<small>/kg</small></strong></div>
+                <div><span>{t("Your cost per kg")}</span><strong>{peso(result.breakEven)}<small>/kg</small></strong></div>
                 <div><span>{t("Profit per kg")}</span><strong>{peso(result.profitPerKg)}</strong></div>
               </div>
 
+              <details className="profit-breakdown">
+                <summary>{t("Where your money goes")}</summary>
+                <ul>
+                  {costLines.map((line) => (
+                    <li key={line.key}>
+                      <span>{line.label}</span>
+                      <b>{peso(line.amount)}</b>
+                      <small>{result.totalCost > 0 ? pct((line.amount / result.totalCost) * 100) : ""}</small>
+                    </li>
+                  ))}
+                  <li className="total"><span>{t("Total cost")}</span><b>{peso(result.totalCost)}</b><small>100%</small></li>
+                </ul>
+              </details>
+
               <div className="profit-tips">
-                {lguPrice && lguCoversCost && (
+                {result.suggestedPrice !== null && (!lguPrice || lguCoversCost) && (
                   <div className="profit-tip good">
-                    <b>💡 {t("Suggested price")}</b>
-                    <p>{t("Sell between {low} and {high} per kg. You cover your costs and stay within the LGU price.", { low: peso(result.breakEven), high: peso(lguPrice) })}</p>
+                    <b>💡 {t("Suggested selling price: {price}/kg", { price: peso(result.suggestedPrice) })}</b>
+                    <p>
+                      {lguPrice && result.fairPrice > lguPrice + 0.005
+                        ? t("Your cost {cost}/kg + {fair} markup would be {fairPrice}, which is above the LGU price, so the LGU price is suggested (markup {markup}).", { cost: peso(result.breakEven), fair: pct(limits.fair), fairPrice: peso(result.fairPrice), markup: pct(result.suggestedMarkup) })
+                        : t("Your cost {cost}/kg + a fair {fair} markup.", { cost: peso(result.breakEven), fair: pct(limits.fair) })}
+                    </p>
+                    {Math.abs(result.suggestedPrice - values.sellPerKg) > 0.005 && (
+                      <button type="button" className="secondary-btn" onClick={() => setSellPerKg(result.suggestedPrice.toFixed(2))}>{t("Use this price")}</button>
+                    )}
                   </div>
                 )}
                 {lguPrice && !lguCoversCost && (
@@ -205,7 +330,11 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
           )}
         </div>
       </div>
-      <p className="profit-note">{t("For planning only. Nothing here is saved or shared with the LGU.")}</p>
+      <p className="profit-note">
+        {t("Markup limits: fair up to {fair}, too high above {high}.", { fair: pct(limits.fair), high: pct(limits.high) })}{" "}
+        {limits.basis ? t("Basis: {basis}", { basis: limits.basis }) : t("These are default values set by the Administrator.")}
+        <br />{t("For planning only. Nothing here is saved or shared with the LGU.")}
+      </p>
     </div>
   );
 }

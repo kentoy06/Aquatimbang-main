@@ -1261,6 +1261,14 @@ class SystemSetting(models.Model):
     auto_publish_min_vendors = models.PositiveSmallIntegerField(default=100)
     auto_publish_agreement_percent = models.PositiveSmallIntegerField(default=60)
     auto_publish_price_spread_percent = models.PositiveSmallIntegerField(default=15)
+    # Fair Price Calculator markup limits. Markup = (selling price - cost per
+    # kg) / cost per kg. Up to `fair_markup_percent` is rated fair (and is the
+    # markup used for the suggested price); above `high_markup_percent` is
+    # rated too high. `markup_basis` says where the numbers come from (e.g. a
+    # vendor survey); while it is blank they are shown as default values.
+    fair_markup_percent = models.DecimalField(max_digits=5, decimal_places=2, default=20)
+    high_markup_percent = models.DecimalField(max_digits=5, decimal_places=2, default=30)
+    markup_basis = models.CharField(max_length=300, blank=True, default="")
 
     updated_by = models.ForeignKey(
         "auth.User",

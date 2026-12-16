@@ -3151,6 +3151,30 @@ function SystemConfiguration({ notify }) {
   const [auto, setAuto] = useState(null);
   const [savingAuto, setSavingAuto] = useState(false);
   const autoChanged = auto && saved && AUTO_KEYS.some((k) => String(auto[k]) !== String(saved[k]));
+  const MARKUP_KEYS = ["fair_markup_percent", "high_markup_percent", "markup_basis"];
+  const [markup, setMarkup] = useState(null);
+  const [savingMarkup, setSavingMarkup] = useState(false);
+  const markupChanged = markup && saved && MARKUP_KEYS.some((k) => String(markup[k] ?? "") !== String(saved[k] ?? ""));
+
+  const saveMarkup = async () => {
+    setSavingMarkup(true);
+    setErrors({});
+    try {
+      const data = await sendJson("/system-settings/", "PATCH", {
+        fair_markup_percent: Number(markup.fair_markup_percent),
+        high_markup_percent: Number(markup.high_markup_percent),
+        markup_basis: markup.markup_basis,
+      });
+      setSaved(data);
+      setMarkup(Object.fromEntries(MARKUP_KEYS.map((k) => [k, data[k]])));
+      notify(`Saved. Vendors' markups up to ${Number(data.fair_markup_percent)}% are rated fair, and above ${Number(data.high_markup_percent)}% too high.`);
+    } catch (error) {
+      setErrors(error.fields || {});
+      if (!error.fields || !Object.keys(error.fields).length) notify(error.message);
+    } finally {
+      setSavingMarkup(false);
+    }
+  };
 
   const saveAuto = async () => {
     setSavingAuto(true);
@@ -3199,6 +3223,7 @@ function SystemConfiguration({ notify }) {
         setForm(Object.fromEntries(RANGE_KEYS.map((key) => [key, data[key]])));
         setFreshDays(String(data.landing_fresh_days ?? 15));
         setAuto(Object.fromEntries(AUTO_KEYS.map((k) => [k, data[k]])));
+        setMarkup(Object.fromEntries(MARKUP_KEYS.map((k) => [k, data[k] ?? ""])));
       })
       .catch((error) => { if (!cancelled) setLoadError(error.message); });
     return () => { cancelled = true; };
@@ -3355,6 +3380,58 @@ function SystemConfiguration({ notify }) {
               <button className="primary-btn full-btn" style={{ marginTop: 14 }} onClick={saveAuto}
                 disabled={savingAuto || !autoChanged}>
                 {savingAuto ? "Saving…" : "Save"}
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="config-card">
+          <div className="config-header">
+            <div className="config-icon green">%</div>
+            <div>
+              <h3>Fair Markup Limits</h3>
+              <p>How the vendors' Fair Price Calculator rates a selling price: markup = (selling price − cost per kg) ÷ cost per kg</p>
+            </div>
+          </div>
+          {markup && (
+            <>
+              <div className="form-row">
+                <div className="form-group">
+                  <label htmlFor="cfg-fair-markup">Fair markup, up to</label>
+                  <div className="input-with-unit input-with-unit-after">
+                    <input id="cfg-fair-markup" type="number" min="1" max="100" step="0.5" value={markup.fair_markup_percent}
+                      onChange={(e) => setMarkup((m) => ({ ...m, fair_markup_percent: e.target.value }))} />
+                    <span>%</span>
+                  </div>
+                  {errors.fair_markup_percent && <small className="field-error">{errors.fair_markup_percent}</small>}
+                </div>
+                <div className="form-group">
+                  <label htmlFor="cfg-high-markup">Too high, above</label>
+                  <div className="input-with-unit input-with-unit-after">
+                    <input id="cfg-high-markup" type="number" min="1" max="200" step="0.5" value={markup.high_markup_percent}
+                      onChange={(e) => setMarkup((m) => ({ ...m, high_markup_percent: e.target.value }))} />
+                    <span>%</span>
+                  </div>
+                  {errors.high_markup_percent && <small className="field-error">{errors.high_markup_percent}</small>}
+                </div>
+              </div>
+              <div className="form-group">
+                <label htmlFor="cfg-markup-basis">Basis of these numbers</label>
+                <input id="cfg-markup-basis" type="text" maxLength={300} value={markup.markup_basis}
+                  placeholder="e.g. Survey of 25 vendors, Carbon Market, January 2027"
+                  onChange={(e) => setMarkup((m) => ({ ...m, markup_basis: e.target.value }))} />
+                {errors.markup_basis && <small className="field-error">{errors.markup_basis}</small>}
+              </div>
+              {!String(saved?.markup_basis || "").trim() && (
+                <div className="warn-box">Default values. Replace them with your survey results and write the basis above.</div>
+              )}
+              <div className="info-box">
+                Between the two limits a markup is rated <b>High</b>. The fair markup is also used for the vendor's
+                suggested price (cost per kg + fair markup, no higher than the LGU price). Vendors see the basis under the calculator.
+              </div>
+              <button className="primary-btn full-btn" style={{ marginTop: 14 }} onClick={saveMarkup}
+                disabled={savingMarkup || !markupChanged || !(Number(markup.fair_markup_percent) > 0) || !(Number(markup.high_markup_percent) > 0)}>
+                {savingMarkup ? "Saving…" : "Save"}
               </button>
             </>
           )}

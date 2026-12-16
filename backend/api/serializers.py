@@ -1373,6 +1373,7 @@ class SystemSettingSerializer(serializers.ModelSerializer):
             "landing_fresh_days",
             "auto_publish_enabled", "auto_publish_min_vendors",
             "auto_publish_agreement_percent", "auto_publish_price_spread_percent",
+            "fair_markup_percent", "high_markup_percent", "markup_basis",
             "updated_by_name", "updated_at",
         ]
         read_only_fields = ["updated_by_name", "updated_at"]
@@ -1402,6 +1403,16 @@ class SystemSettingSerializer(serializers.ModelSerializer):
             value = attrs.get(field)
             if value is not None and not low_value <= value <= high_value:
                 raise serializers.ValidationError({field: message})
+        fair = attrs.get("fair_markup_percent", getattr(self.instance, "fair_markup_percent", None))
+        high = attrs.get("high_markup_percent", getattr(self.instance, "high_markup_percent", None))
+        if fair is not None and not 1 <= fair <= 100:
+            raise serializers.ValidationError({"fair_markup_percent": "Enter a percentage from 1 to 100."})
+        if high is not None and not 1 <= high <= 200:
+            raise serializers.ValidationError({"high_markup_percent": "Enter a percentage from 1 to 200."})
+        if fair is not None and high is not None and high <= fair:
+            raise serializers.ValidationError({"high_markup_percent": "The too-high limit must be above the fair markup."})
+        if "markup_basis" in attrs:
+            attrs["markup_basis"] = " ".join(attrs["markup_basis"].split())
         return attrs
 
 
