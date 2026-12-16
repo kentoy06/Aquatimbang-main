@@ -2296,7 +2296,7 @@ def public_sellers(fish, municipality):
     )
     sellers = [
         {
-            "first_name": (row.profile.user.first_name or "").strip().split(" ")[0] or "Vendor",
+            "first_name": " ".join((row.profile.user.first_name or "").split()) or "Vendor",
             "stall_number": row.stall_number.strip(),
             "market": row.market_name.strip(),
         }

@@ -2181,7 +2181,7 @@ class PublicFishProfileTests(TestCase):
         data = APIClient().get(f"/api/public/fish/{self.fish.pk}/", {"municipality": self.cebu.pk}).data
         self.assertEqual(data["sold_at"], [
             {"first_name": "Maria", "stall_number": "Stall 2", "market": "Carbon Market"},
-            {"first_name": "Juan", "stall_number": "10", "market": "Carbon Market"},
+            {"first_name": "Juan Carlos", "stall_number": "10", "market": "Carbon Market"},
         ])
         text = str(data["sold_at"])
         for private in ("Dela Cruz", "0917", "example.com", "P-1"):
