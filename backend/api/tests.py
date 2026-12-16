@@ -2157,6 +2157,45 @@ class PublicFishProfileTests(TestCase):
         self.assertNotIn(999.0, [h["price"] for h in data["history"]])
         self.assertEqual(data["also_priced_in"], ["Mandaue City"])
 
+    def _vendor(self, username, first_name, stall, municipality, market="Carbon Market", fish=None, **profile):
+        from .models import FishVendorVerification
+        role, _ = Role.objects.get_or_create(name="Fish Vendor")
+        user = User.objects.create_user(username, f"{username}@example.com", "TestPass123!", first_name=first_name, last_name="Dela Cruz")
+        values = {"account_status": "approved", "is_active": True}
+        values.update(profile)
+        vendor = UserProfile.objects.create(user=user, role=role, municipality=municipality, contact_number="09171234567", **values)
+        verification = FishVendorVerification.objects.create(profile=vendor, market_name=market, stall_number=stall, permit_number="P-1")
+        verification.species_sold.add(fish or self.fish)
+        return verification
+
+    def test_sold_at_lists_first_name_and_stall_only(self):
+        self._vendor("v10", "Juan Carlos", "10", self.cebu)
+        self._vendor("v2", "Maria", "Stall 2", self.cebu)
+        self._vendor("vm", "Pedro", "Stall 1", self.mandaue)                         # other municipality
+        self._vendor("vp", "Nena", "Stall 3", self.cebu, account_status="pending")  # not approved
+        self._vendor("vi", "Ana", "Stall 4", self.cebu, is_active=False)            # deactivated
+        self._vendor("va", "Lito", "Stall 5", self.cebu, archived_at=timezone.now())
+        other_fish = FishSpecies.objects.create(name="Bangus")
+        self._vendor("vb", "Rosa", "Stall 6", self.cebu, fish=other_fish)            # sells another fish
+
+        data = APIClient().get(f"/api/public/fish/{self.fish.pk}/", {"municipality": self.cebu.pk}).data
+        self.assertEqual(data["sold_at"], [
+            {"first_name": "Maria", "stall_number": "Stall 2", "market": "Carbon Market"},
+            {"first_name": "Juan Carlos", "stall_number": "10", "market": "Carbon Market"},
+        ])
+        text = str(data["sold_at"])
+        for private in ("Dela Cruz", "0917", "example.com", "P-1"):
+            self.assertNotIn(private, text)
+
+        board = APIClient().get("/api/public/summary/").data["today_prices"]
+        counts = {(row["fish_id"], row["municipality_name"]): row["stall_count"] for row in board}
+        self.assertEqual(counts[(self.fish.pk, "Cebu City")], 2)
+        self.assertEqual(counts[(self.fish.pk, "Mandaue City")], 1)
+
+    def test_sold_at_is_empty_without_vendors(self):
+        data = APIClient().get(f"/api/public/fish/{self.fish.pk}/", {"municipality": self.cebu.pk}).data
+        self.assertEqual(data["sold_at"], [])
+
     def test_unknown_or_unpriced_fish(self):
         self.assertEqual(APIClient().get("/api/public/fish/9999/").status_code, 404)
         lonely = FishSpecies.objects.create(name="Lapu-lapu")

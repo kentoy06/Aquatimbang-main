@@ -2024,6 +2024,10 @@ def public_summary(request):
         fresh_from = latest - timedelta(days=fresh_days)
         for row in today_prices:
             row["current"] = row["recorded_date"] >= fresh_from
+        # How many vendor stalls in the municipality sell each fish.
+        seller_counts = public_seller_counts()
+        for row in today_prices:
+            row["stall_count"] = seller_counts.get((row["fish_id"], row["municipality_id"]), 0)
         # Newest prices first, then by fish name.
         today_prices.sort(key=lambda row: (-row["recorded_date"].toordinal(), row["fish_name"], row["municipality_name"]))
     return Response(
@@ -2256,6 +2260,63 @@ def insight_settings_preview(request):
     })
 
 
+def _public_vendor_verifications():
+    """Stalls of approved, active, not archived Fish Vendors, for the public pages."""
+    return FishVendorVerification.objects.filter(
+        profile__role__name="Fish Vendor",
+        profile__account_status=UserProfile.STATUS_APPROVED,
+        profile__is_active=True,
+        profile__archived_at__isnull=True,
+        profile__user__is_active=True,
+    )
+
+
+def _stall_sort_key(stall):
+    """
+    Sort "Stall 2" before "Stall 10": numbers inside the text compare as
+    numbers, and a leading "Stall", "No." or "#" is ignored, so "12" and
+    "Stall 12" sort together.
+    """
+    import re
+    stall = re.sub(r"^\s*(stall|no\.?|#)\s*", "", stall or "", flags=re.IGNORECASE)
+    return [(0, int(part), "") if part.isdigit() else (1, 0, part.lower()) for part in re.split(r"(\d+)", stall) if part]
+
+
+def public_sellers(fish, municipality):
+    """
+    Where to buy a fish in a municipality: each vendor who lists it among the
+    fish they sell. Only the vendor's first name, stall number and market are
+    made public.
+    """
+    rows = (
+        _public_vendor_verifications()
+        .filter(species_sold=fish, profile__municipality=municipality)
+        .select_related("profile__user")
+        .distinct()
+    )
+    sellers = [
+        {
+            "first_name": " ".join((row.profile.user.first_name or "").split()) or "Vendor",
+            "stall_number": row.stall_number.strip(),
+            "market": row.market_name.strip(),
+        }
+        for row in rows
+    ]
+    sellers.sort(key=lambda s: (s["market"].lower(), _stall_sort_key(s["stall_number"]), s["first_name"].lower()))
+    return sellers
+
+
+def public_seller_counts():
+    """Number of public vendor stalls per (fish id, municipality id)."""
+    counts = {}
+    for _pk, fish_id, municipality_id in _public_vendor_verifications().values_list(
+        "pk", "species_sold", "profile__municipality"
+    ).distinct():
+        if fish_id and municipality_id:
+            counts[(fish_id, municipality_id)] = counts.get((fish_id, municipality_id), 0) + 1
+    return counts
+
+
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def public_fish_profile(request, fish_id):
@@ -2362,6 +2423,8 @@ def public_fish_profile(request, fish_id):
         ),
         "closed_seasons_now": seasons,
         "also_priced_in": other_places,
+        # Where to buy it in this municipality (first name and stall only).
+        "sold_at": public_sellers(fish, municipality),
     })
 
 

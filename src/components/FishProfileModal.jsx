@@ -111,6 +111,27 @@ export default function FishProfileModal({ item, onClose, onLogin, onRegister })
                 <div><dt>Published by</dt><dd>{data.latest.automatic ? "Vendors' suggested prices (automatic)" : data.latest.suggested_by?.length ? "The LGU, from vendors' suggested prices" : "The LGU"}{data.latest.is_correction ? " (corrected)" : ""}</dd></div>
               </dl>
 
+              <section className="fp-section">
+                <h4>Where to buy in {data.municipality.name}</h4>
+                {data.sold_at?.length > 0 ? (
+                  <>
+                    <p className="fp-muted">
+                      {data.sold_at.length} vendor{data.sold_at.length === 1 ? "" : "s"} sell{data.sold_at.length === 1 ? "s" : ""} {fish?.name || item.fish_name}
+                    </p>
+                    <ul className="fp-stalls">
+                      {data.sold_at.map((s, i) => (
+                        <li key={`${s.market}-${s.stall_number}-${i}`}>
+                          <b>🏪 {/^\d/.test(s.stall_number) ? `Stall ${s.stall_number}` : s.stall_number}</b>
+                          <span>{s.first_name}{s.market ? ` · ${s.market}` : ""}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="fp-muted">No registered vendor in {data.municipality.name} lists this fish yet.</p>
+                )}
+              </section>
+
               {data.latest.suggested_by?.length > 0 && (
                 <section className="fp-section">
                   <h4>Suggested by</h4>

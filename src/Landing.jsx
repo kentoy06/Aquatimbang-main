@@ -281,6 +281,7 @@ function Landing({ onGetStarted, onRegister }) {
                   {p.market && <em className="price-market">📍 {p.market}</em>}
                   <strong>{p.fish_name}</strong>
                   <span>{p.municipality_name}</span>
+                  {p.stall_count > 0 && <span className="price-stalls">🏪 Sold at {p.stall_count} stall{p.stall_count === 1 ? "" : "s"}</span>}
                   <span className={`price-date${p.recorded_date === latestDate ? " is-latest" : ""}`}>
                     {p.recorded_date === latestDate ? `Latest · ${formatDate(p.recorded_date)}` : `Last checked ${formatDate(p.recorded_date)}`}
                   </span>
