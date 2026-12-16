@@ -98,7 +98,9 @@ function Landing({ onGetStarted, onRegister }) {
 
   const count = (value) => (summary ? Number(value ?? 0).toLocaleString() : "—");
   const allPrices = summary?.today_prices || [];
-  // A "Latest suggested prices" card opens the same details as the price board.
+  // Highlight cards on the cover: up to 4 fish, biggest weekly change first.
+  const featuredPrices = summary?.featured_prices || [];
+  // A highlight card on the cover opens the same details as the price board.
   const openFeatured = (item) => setProfile(
     allPrices.find((p) => (item.fish_id ? p.fish_id === item.fish_id : p.fish_name === item.fish_name)
       && p.municipality_name === item.municipality_name && (p.market || "") === (item.market || ""))
@@ -193,28 +195,34 @@ function Landing({ onGetStarted, onRegister }) {
           </div>
         </div>
 
+        {featuredPrices.length > 0 && (
         <div className="hero-cards">
-          {(summary?.featured_prices || []).length > 0 && (
-            <span className="hero-cards-label">Latest suggested prices</span>
-          )}
-          {(summary?.featured_prices || []).map((item) => (
+          <span className="hero-cards-label">
+            {featuredPrices[0].weekly_change_percent !== null ? "Biggest price changes this week" : "Latest suggested prices"}
+          </span>
+          {featuredPrices.map((item) => (
             <button
               type="button"
               className="hero-price-card"
-              key={`${item.fish_name}-${item.municipality_name}`}
+              key={`${item.fish_id || item.fish_name}-${item.municipality_name}-${item.market || ""}`}
               onClick={() => openFeatured(item)}
               aria-label={`${item.fish_name}: ${peso(item.price_per_kg)} per kilo. Show details`}
             >
               <span>{item.fish_name} · {item.market ? `${item.market}, ` : ""}{item.municipality_name}</span>
               <strong>{peso(item.price_per_kg)}<small>/kg</small></strong>
-              {item.weekly_change_percent !== null && (
-                <em className={item.weekly_change_percent >= 0 ? "up" : "down"}>
-                  {item.weekly_change_percent >= 0 ? "▲" : "▼"} {Math.abs(item.weekly_change_percent).toFixed(1)}% vs last week
+              {item.weekly_change_percent !== null && item.weekly_change_percent !== undefined && (
+                <em className={item.weekly_change_percent > 0 ? "up" : item.weekly_change_percent < 0 ? "down" : "same"}>
+                  {item.weekly_change_percent > 0 ? "▲" : item.weekly_change_percent < 0 ? "▼" : "●"} {Math.abs(item.weekly_change_percent).toFixed(1)}% vs last week
                 </em>
               )}
+              {item.recorded_date && <time className="hero-price-date">{formatDate(item.recorded_date)}</time>}
             </button>
           ))}
+          <button type="button" className="hero-cards-all" onClick={() => show("prices")}>
+            See all prices →
+          </button>
         </div>
+        )}
 
         <div className="hero-side-label" aria-hidden="true"><span>TRANSPARENCY</span></div>
         </>
