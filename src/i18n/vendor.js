@@ -4,6 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { STAFF_PHRASES } from "./staff.js";
+import { LANDING_PHRASES } from "./landing.js";
 
 export const LANGUAGES = [
   { code: "en", label: "English" },
@@ -616,7 +617,7 @@ let caseless = null;
 function caselessIndex() {
   if (!caseless) {
     caseless = new Map();
-    for (const table of [STAFF_PHRASES, PHRASES]) {
+    for (const table of [LANDING_PHRASES, STAFF_PHRASES, PHRASES]) {
       for (const [key, value] of Object.entries(table)) caseless.set(key.toLowerCase(), value);
     }
   }
@@ -626,7 +627,7 @@ function caselessIndex() {
 export function lookupPhrase(language, text) {
   const index = language === "fil" ? 0 : language === "ceb" ? 1 : -1;
   if (index < 0) return undefined;
-  const exact = PHRASES[text]?.[index] ?? STAFF_PHRASES[text]?.[index];
+  const exact = PHRASES[text]?.[index] ?? STAFF_PHRASES[text]?.[index] ?? LANDING_PHRASES[text]?.[index];
   if (exact !== undefined) return exact;
   const found = caselessIndex().get(text.toLowerCase())?.[index];
   // Keep capitals when the English was written in capitals.

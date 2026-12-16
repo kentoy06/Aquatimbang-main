@@ -1,11 +1,13 @@
 import { BrandMark } from "./components/BrandLogo.jsx";
-import React, { useEffect, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import "./App.css";
 import "./Landing.css";
 import { apiUrl } from "./api/config.js";
 import { FishThumb } from "./components/FishPhoto.jsx";
 import FishProfileModal from "./components/FishProfileModal.jsx";
 import Icon from "./components/Icon.jsx";
+import LanguagePicker from "./components/LanguagePicker.jsx";
+import { LanguageContext, useT } from "./i18n/vendor.js";
 
 const peso = (value) =>
   `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -77,6 +79,8 @@ function OceanScene() {
 }
 
 function Landing({ onGetStarted, onRegister }) {
+  const t = useT();
+  const language = useContext(LanguageContext);
   const [profile, setProfile] = useState(null);
   const [summary, setSummary] = useState(null);
   const [photoOk, setPhotoOk] = useState(true);
@@ -111,11 +115,11 @@ function Landing({ onGetStarted, onRegister }) {
   // Fish shown under "Current prices" (checked recently), counted once each.
   const currentFish = new Set(allPrices.filter((p) => p.current !== false).map((p) => p.fish_id)).size;
   const stats = [
-    { value: summary ? count(currentFish) : count(null), label: "Fish with current prices",
-      title: `Fish the LGU checked within ${summary?.fresh_days || 15} days of its latest update` },
-    { value: count(summary?.municipality_count), label: "Municipalities" },
-    { value: count(summary?.published_price_count), label: "Prices recorded", note: "all dates",
-      title: "Every price the LGU has published, on every date. This history is used for trends and forecasts." },
+    { value: summary ? count(currentFish) : count(null), label: t("Fish with current prices"),
+      title: t("Fish the LGU checked within {days} days of its latest update", { days: summary?.fresh_days || 15 }) },
+    { value: count(summary?.municipality_count), label: t("Municipalities") },
+    { value: count(summary?.published_price_count), label: t("Prices recorded"), note: t("all dates"),
+      title: t("Every price the LGU has published, on every date. This history is used for trends and forecasts.") },
   ];
   const latestDate = summary?.latest_published_date;
   const freshDays = summary?.fresh_days || 15;
@@ -139,13 +143,13 @@ function Landing({ onGetStarted, onRegister }) {
   };
 
   const audiences = [
-    { icon: "fish", title: "Fish Vendors", desc: "Check the suggested prices, compute fair selling amounts, and suggest a price with your reason when the market changes." },
-    { icon: "shield", title: "LGU Officers", desc: "Publish each day's price from the price history and the vendors' suggestions and reasons, and approve vendor accounts." },
-    { icon: "trend", title: "Administrators", desc: "Manage users, species and markets, watch price forecasts, and generate reports." },
+    { icon: "fish", title: t("Fish Vendors"), desc: t("Check the suggested prices, compute fair selling amounts, and suggest a price with your reason when the market changes.") },
+    { icon: "shield", title: t("LGU Officers"), desc: t("Publish each day's price from the price history and the vendors' suggestions and reasons, and approve vendor accounts.") },
+    { icon: "trend", title: t("Administrators"), desc: t("Manage users, species and markets, watch price forecasts, and generate reports.") },
   ];
 
   return (
-    <div className="landing">
+    <div className={`landing lang-${language}`}>
       {/* COVER */}
       <section className="hero" id="home">
         <div className="hero-bg" aria-hidden="true">
@@ -162,29 +166,29 @@ function Landing({ onGetStarted, onRegister }) {
           <nav className="landing-links" aria-label="Main">
             {[["home", "Home"], ["prices", "Prices"], ["about", "About"], ["contact", "Contact"]].map(([key, label]) => (
               <button key={key} onClick={() => show(key)} className={section === key ? "active" : ""} aria-current={section === key ? "page" : undefined}>
-                {label}
+                {t(label)}
               </button>
             ))}
           </nav>
           <div className="landing-actions">
-            <button className="landing-login" onClick={onGetStarted}>Login</button>
-            <button className="pill-btn pill-orange" onClick={onRegister}>Register</button>
+            <LanguagePicker className="landing-lang" />
+            <button className="landing-login" onClick={onGetStarted}>{t("Login")}</button>
+            <button className="pill-btn pill-orange" onClick={onRegister}>{t("Register")}</button>
           </div>
         </header>
 
         {section === "home" && (
         <>
         <div className="hero-content">
-          <span className="hero-tag">Fish price transparency · Cebu · Philippines</span>
-          <span className="hero-eyebrow">Vendor-based · LGU-approved · Forecasted</span>
-          <h1>Fair Fish Prices,<br />Clear as Ocean Water</h1>
+          <span className="hero-tag">{t("Fish price transparency · Cebu · Philippines")}</span>
+          <span className="hero-eyebrow">{t("Vendor-based · LGU-approved · Forecasted")}</span>
+          <h1>{t("Fair Fish Prices,")}<br />{t("Clear as Ocean Water")}</h1>
           <p>
-            See today's suggested price per kilo before you buy or sell. Fair price
-            calculator, price trends and forecasts for fish vendors and LGUs.
+            {t("See today's suggested price per kilo before you buy or sell. Fair price calculator, price trends and forecasts for fish vendors and LGUs.")}
           </p>
           <div className="hero-buttons">
-            <button className="pill-btn pill-orange" onClick={() => show("prices")}>See Today's Prices</button>
-            <button className="pill-btn pill-glass" onClick={onRegister}>Register as a Vendor</button>
+            <button className="pill-btn pill-orange" onClick={() => show("prices")}>{t("See Today's Prices")}</button>
+            <button className="pill-btn pill-glass" onClick={onRegister}>{t("Register as a Vendor")}</button>
           </div>
           <div className="hero-stats">
             {stats.map((s) => (
@@ -199,7 +203,7 @@ function Landing({ onGetStarted, onRegister }) {
         {featuredPrices.length > 0 && (
         <div className="hero-cards">
           <span className="hero-cards-label">
-            {featuredPrices[0].weekly_change_percent !== null ? "Biggest price changes this week" : "Latest suggested prices"}
+            {t(featuredPrices[0].weekly_change_percent !== null ? "Biggest price changes this week" : "Latest suggested prices")}
           </span>
           {featuredPrices.map((item) => (
             <button
@@ -207,47 +211,45 @@ function Landing({ onGetStarted, onRegister }) {
               className="hero-price-card"
               key={`${item.fish_id || item.fish_name}-${item.municipality_name}-${item.market || ""}`}
               onClick={() => openFeatured(item)}
-              aria-label={`${item.fish_name}: ${peso(item.price_per_kg)} per kilo. Show details`}
+              aria-label={t("{fish}: {price} per kilo. Show details", { fish: item.fish_name, price: peso(item.price_per_kg) })}
             >
               <span>{item.fish_name} · {item.market ? `${item.market}, ` : ""}{item.municipality_name}</span>
               <strong>{peso(item.price_per_kg)}<small>/kg</small></strong>
               {item.weekly_change_percent !== null && item.weekly_change_percent !== undefined && (
                 <em className={item.weekly_change_percent > 0 ? "up" : item.weekly_change_percent < 0 ? "down" : "same"}>
-                  {item.weekly_change_percent > 0 ? "▲" : item.weekly_change_percent < 0 ? "▼" : "●"} {Math.abs(item.weekly_change_percent).toFixed(1)}% vs last week
+                  {item.weekly_change_percent > 0 ? "▲" : item.weekly_change_percent < 0 ? "▼" : "●"} {t("{pct}% vs last week", { pct: Math.abs(item.weekly_change_percent).toFixed(1) })}
                 </em>
               )}
               {item.recorded_date && <time className="hero-price-date">{formatDate(item.recorded_date)}</time>}
             </button>
           ))}
           <button type="button" className="hero-cards-all" onClick={() => show("prices")}>
-            See all prices →
+            {t("See all prices →")}
           </button>
         </div>
         )}
 
-        <div className="hero-side-label" aria-hidden="true"><span>TRANSPARENCY</span></div>
+        <div className="hero-side-label" aria-hidden="true"><span>{t("TRANSPARENCY")}</span></div>
         </>
         )}
 
       {/* TODAY'S PRICES */}
         {section === "prices" && (
         <div className="landing-panel" id="prices">
-        <span className="section-eyebrow">Today's market</span>
-        <h2>Suggested Fish Prices</h2>
+        <span className="section-eyebrow">{t("Today's market")}</span>
+        <h2>{t("Suggested Fish Prices")}</h2>
         <p className="section-lead">
-          Suggested prices per kilo, computed from the price history and the prices and reasons given by the fish
-          vendors, and approved by the LGU. Newest first; only prices checked within {freshDays} days of the latest
-          update{latestDate ? ` (${formatDate(latestDate)})` : ""} are shown here, and fish not checked since then are
-          under Older prices. Tap a fish for its details.
+          {t("Suggested prices per kilo, computed from the price history and the prices and reasons given by the fish vendors, and approved by the LGU. Newest first; only prices checked within {days} days of the latest update{date} are shown here, and fish not checked since then are under Older prices. Tap a fish for its details.",
+            { days: freshDays, date: latestDate ? ` (${formatDate(latestDate)})` : "" })}
         </p>
         <div id="price-board-top" />
         {marketNames.length === 1 && (
-          <p className="market-strip-label">Prices from <strong>{marketNames[0]}</strong></p>
+          <p className="market-strip-label">{t("Prices from")} <strong>{marketNames[0]}</strong></p>
         )}
         {marketNames.length > 1 && (
-          <div className="market-strip" role="group" aria-label="Market">
-            <span className="market-strip-label">Prices from</span>
-            <button type="button" className={marketView === "" ? "active" : ""} onClick={() => { setMarketView(""); setPricePage(1); }}>All markets</button>
+          <div className="market-strip" role="group" aria-label={t("Market")}>
+            <span className="market-strip-label">{t("Prices from")}</span>
+            <button type="button" className={marketView === "" ? "active" : ""} onClick={() => { setMarketView(""); setPricePage(1); }}>{t("All markets")}</button>
             {marketNames.map((m) => (
               <button type="button" key={m} className={marketView === m ? "active" : ""}
                 onClick={() => { setMarketView(m); setPricePage(1); }}>{m}</button>
@@ -256,26 +258,25 @@ function Landing({ onGetStarted, onRegister }) {
         )}
         {latestDate && allPrices.length > 0 && (
           <div className="price-toolbar">
-          <div className="price-view-toggle" role="group" aria-label="Which prices to show">
+          <div className="price-view-toggle" role="group" aria-label={t("Which prices to show")}>
             <button type="button" className={priceView === "current" ? "active" : ""} onClick={() => { setPriceView("current"); setPricePage(1); }}>
-              Current prices <small>{currentPrices.length}</small>
+              {t("Current prices")} <small>{currentPrices.length}</small>
             </button>
             <button type="button" className={priceView === "older" ? "active" : ""} onClick={() => { setPriceView("older"); setPricePage(1); }} disabled={!olderPrices.length}>
-              Older prices <small>{olderPrices.length}</small>
+              {t("Older prices")} <small>{olderPrices.length}</small>
             </button>
           </div>
-          <input type="search" className="price-search" placeholder="Search a fish…" aria-label="Search a fish"
+          <input type="search" className="price-search" placeholder={t("Search a fish…")} aria-label={t("Search a fish")}
             value={priceSearch} onChange={(e) => { setPriceSearch(e.target.value); setPricePage(1); }} />
           </div>
         )}
         {priceView === "older" && olderPrices.length > 0 && (
           <p className="older-note">
-            These fish have not been checked by the LGU for more than {freshDays} days before the latest update.
-            Their last suggested price is shown for reference only and may not match today's market.
+            {t("These fish have not been checked by the LGU for more than {days} days before the latest update. Their last suggested price is shown for reference only and may not match today's market.", { days: freshDays })}
           </p>
         )}
         {prices.length === 0 ? (
-          <div className="landing-empty">{!summary ? "Loading prices…" : searchKey ? `No fish matching "${priceSearch.trim()}" in this list.` : allPrices.length ? "No prices in this list." : "No suggested prices have been published yet."}</div>
+          <div className="landing-empty">{!summary ? t("Loading prices…") : searchKey ? t("No fish matching \"{q}\" in this list.", { q: priceSearch.trim() }) : allPrices.length ? t("No prices in this list.") : t("No suggested prices have been published yet.")}</div>
         ) : (
           <div className="price-board">
             {pagePrices.map((p) => (
@@ -284,16 +285,16 @@ function Landing({ onGetStarted, onRegister }) {
                 className="price-tile"
                 key={`${p.fish_id}-${p.municipality_name}-${p.market || ""}`}
                 onClick={() => setProfile(p)}
-                aria-label={`${p.fish_name} in ${p.municipality_name}: ${peso(p.price_per_kg)} per kilo. Show details`}
+                aria-label={t("{fish} in {place}: {price} per kilo. Show details", { fish: p.fish_name, place: p.municipality_name, price: peso(p.price_per_kg) })}
               >
                 <FishThumb fish={{ id: p.fish_id, name: p.fish_name, has_photo: p.has_photo, updated_at: p.updated_at }} size={54} />
                 <div>
                   {p.market && <em className="price-market">{p.market}</em>}
                   <strong>{p.fish_name}</strong>
                   <span>{p.municipality_name}</span>
-                  {p.stall_count > 0 && <span className="price-stalls">Sold at {p.stall_count} stall{p.stall_count === 1 ? "" : "s"}</span>}
+                  {p.stall_count > 0 && <span className="price-stalls">{t(p.stall_count === 1 ? "Sold at {n} stall" : "Sold at {n} stalls", { n: p.stall_count })}</span>}
                   <span className={`price-date${p.recorded_date === latestDate ? " is-latest" : ""}`}>
-                    {p.recorded_date === latestDate ? `Latest · ${formatDate(p.recorded_date)}` : `Last checked ${formatDate(p.recorded_date)}`}
+                    {t(p.recorded_date === latestDate ? "Latest · {date}" : "Last checked {date}", { date: formatDate(p.recorded_date) })}
                   </span>
                 </div>
                 <b>{peso(p.price_per_kg)}<small>/kg</small></b>
@@ -303,18 +304,18 @@ function Landing({ onGetStarted, onRegister }) {
         )}
         {prices.length > 0 && (
           <div className="price-pager">
-            <span>Showing {(pricePageNow - 1) * PRICES_PER_PAGE + 1}–{Math.min(prices.length, pricePageNow * PRICES_PER_PAGE)} of {prices.length}</span>
+            <span>{t("Showing {from}–{to} of {total}", { from: (pricePageNow - 1) * PRICES_PER_PAGE + 1, to: Math.min(prices.length, pricePageNow * PRICES_PER_PAGE), total: prices.length })}</span>
             {pricePages > 1 && (
               <div>
-                <button type="button" onClick={() => goPricePage(pricePageNow - 1)} disabled={pricePageNow <= 1}>‹ Previous</button>
-                <span>Page {pricePageNow} of {pricePages}</span>
-                <button type="button" onClick={() => goPricePage(pricePageNow + 1)} disabled={pricePageNow >= pricePages}>Next ›</button>
+                <button type="button" onClick={() => goPricePage(pricePageNow - 1)} disabled={pricePageNow <= 1}>{t("‹ Previous")}</button>
+                <span>{t("Page {page} of {pages}", { page: pricePageNow, pages: pricePages })}</span>
+                <button type="button" onClick={() => goPricePage(pricePageNow + 1)} disabled={pricePageNow >= pricePages}>{t("Next ›")}</button>
               </div>
             )}
           </div>
         )}
         <div className="section-cta">
-          <button className="pill-btn pill-orange" onClick={onGetStarted}>Log in for trends &amp; forecasts</button>
+          <button className="pill-btn pill-orange" onClick={onGetStarted}>{t("Log in for trends & forecasts")}</button>
         </div>
         </div>
         )}
@@ -331,12 +332,10 @@ function Landing({ onGetStarted, onRegister }) {
       {/* ABOUT */}
         {section === "about" && (
         <div className="landing-panel" id="about">
-        <span className="section-eyebrow">About the system</span>
-        <h2>Prices Everyone Can Trust</h2>
+        <span className="section-eyebrow">{t("About the system")}</span>
+        <h2>{t("Prices Everyone Can Trust")}</h2>
         <p className="section-lead">
-          AquaTimbang is a predictive analytics-driven fish price transparency system. Fish
-          vendors and local government units see current and past prices, suggest prices with their reasons
-          from the market floor, compute fair amounts by weight, and plan ahead with SARIMAX price forecasts.
+          {t("AquaTimbang is a predictive analytics-driven fish price transparency system. Fish vendors and local government units see current and past prices, suggest prices with their reasons from the market floor, compute fair amounts by weight, and plan ahead with SARIMAX price forecasts.")}
         </p>
         <div className="audience-grid">
           {audiences.map((a) => (
@@ -353,8 +352,8 @@ function Landing({ onGetStarted, onRegister }) {
       {/* CONTACT */}
         {section === "contact" && (
         <div className="landing-panel" id="contact">
-        <span className="section-eyebrow">Get in touch</span>
-        <h2>Contact Us</h2>
+        <span className="section-eyebrow">{t("Get in touch")}</span>
+        <h2>{t("Contact Us")}</h2>
         <div className="contact-grid">
           {[
             ["pin", "Address", "Pasil Fish Market, Cebu City, Philippines"],
@@ -363,7 +362,7 @@ function Landing({ onGetStarted, onRegister }) {
           ].map(([icon, label, text]) => (
             <div key={label}>
               <span className="landing-icon"><Icon name={icon} size={22} /></span>
-              <strong>{label}</strong>
+              <strong>{t(label)}</strong>
               <p>{text}</p>
             </div>
           ))}
@@ -372,7 +371,7 @@ function Landing({ onGetStarted, onRegister }) {
         )}
       </section>
 
-      <footer className="landing-footer">© 2026 AquaTimbang — Fish Price Transparency System</footer>
+      <footer className="landing-footer">{t("© 2026 AquaTimbang — Fish Price Transparency System")}</footer>
     </div>
   );
 }

@@ -178,7 +178,7 @@ function App() {
   }
 
   // Default page.
-  return (
+  return withLanguage(
     <Landing
       onGetStarted={goLogin}
       onRegister={goRegister}
