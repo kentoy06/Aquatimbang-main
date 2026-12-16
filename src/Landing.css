@@ -246,6 +246,35 @@ html, body, #root {
   font-size: 13px;
 }
 
+/* Language picker in the top bar: same glass pill as Login */
+.lang-picker.landing-lang {
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(7, 26, 43, 0.55);
+  backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.lang-picker.landing-lang:hover,
+.lang-picker.landing-lang:focus-within {
+  border-color: rgba(255, 176, 122, 0.6);
+  color: #ffb07a;
+}
+
+.lang-picker.landing-lang select {
+  color: #fff;
+}
+
+/* The open list uses the system colours: keep it readable on dark. */
+.lang-picker.landing-lang option {
+  color: #0b2238;
+  background: #fff;
+}
+
 /* ---------- Cover text ---------- */
 
 .hero-content {
@@ -714,6 +743,13 @@ html, body, #root {
   }
 }
 
+/* Filipino and Cebuano button labels are longer: keep the top bar on one row. */
+@media (max-width: 430px) {
+  .landing:not(.lang-en) .landing-brand-name {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .landing-nav {
     margin: 12px 12px 0;
@@ -733,6 +769,31 @@ html, body, #root {
   .landing-login {
     padding: 8px 14px;
     font-size: 13px;
+  }
+
+  .landing-actions {
+    gap: 6px;
+  }
+
+  .landing-actions .pill-btn {
+    padding: 8px 14px;
+  }
+
+  /* On phones the picker is just the globe; tapping it opens the list. */
+  .lang-picker.landing-lang {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .lang-picker.landing-lang select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
   }
 
   /* The large fish would sit behind the headline on a narrow screen. */
@@ -755,6 +816,7 @@ html, body, #root {
   .landing-links button {
     padding: 6px 13px;
     font-size: 12.5px;
+    white-space: nowrap;
   }
 
   .landing-brand-name {
