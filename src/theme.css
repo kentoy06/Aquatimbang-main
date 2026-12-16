@@ -1300,6 +1300,38 @@ table th {
 .profit-tip.warn { background: #fff7ed; border-color: #ff7a1a; }
 .profit-tip.info { background: #ecf8fb; border-color: #3fc1d9; }
 .profit-note { margin: 16px 0 0; font-size: 12px; color: #64748b; }
+.profit-tip .secondary-btn { margin-top: 8px; padding: 6px 12px; }
+
+/* Itemized costs */
+.profit-costs { border: 1px solid #e2eaf1; border-radius: 12px; padding: 10px 12px 2px; margin: 0 0 14px; min-width: 0; }
+.profit-costs legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--navy-900); }
+.profit-costs legend small { font-weight: 400; color: #64748b; }
+.profit-cost-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 12px; }
+.profit-cost-grid .form-group label { font-size: 12.5px; }
+
+/* Markup rating */
+.markup-badge { display: flex; gap: 14px; align-items: center; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; border: 1px solid; }
+.markup-badge > div { text-align: center; min-width: 78px; }
+.markup-badge > div span { display: block; font-size: 11px; color: #475467; }
+.markup-badge > div strong { font-size: 22px; }
+.markup-badge p { margin: 0; font-size: 13px; color: #334155; }
+.markup-badge p b { display: block; font-size: 14px; }
+.markup-badge.fair { background: #ecfdf3; border-color: #86efac; }
+.markup-badge.fair strong, .markup-badge.fair p b { color: #15803d; }
+.markup-badge.high { background: #fff7ed; border-color: #fdba74; }
+.markup-badge.high strong, .markup-badge.high p b { color: #c2410c; }
+.markup-badge.too_high, .markup-badge.loss { background: #fff1f2; border-color: #fda4af; }
+.markup-badge.too_high strong, .markup-badge.too_high p b,
+.markup-badge.loss strong, .markup-badge.loss p b { color: #be123c; }
+
+/* Cost breakdown */
+.profit-breakdown { margin-bottom: 14px; border: 1px solid #e2eaf1; border-radius: 12px; padding: 8px 12px; }
+.profit-breakdown summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--navy-900); }
+.profit-breakdown ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.profit-breakdown li { display: grid; grid-template-columns: minmax(0, 1fr) auto 52px; gap: 8px; padding: 4px 0; font-size: 13px; border-top: 1px solid #f1f5f9; }
+.profit-breakdown li span { overflow-wrap: anywhere; color: #334155; }
+.profit-breakdown li small { text-align: right; color: #64748b; }
+.profit-breakdown li.total { font-weight: 700; border-top: 1px solid #cbd5e1; }
 
 @media (max-width: 860px) {
   .profit-layout { grid-template-columns: 1fr; }
