@@ -1006,8 +1006,11 @@ function LGUFishSpeciesManagement({ notify }) {
     return response.status === 204 ? null : response.json();
   };
 
-  const loadSpecies = async () => {
-    setLoading(true);
+  // NOTE: loadSpecies(true) is a quiet reload after Edit / Activate /
+  // Deactivate / Remove: the rows stay on screen (no "Loading..." row), so the
+  // table keeps the page the officer was on.
+  const loadSpecies = async (quiet = false) => {
+    if (!quiet) setLoading(true);
     setError("");
     try {
       const data = await request(API);
@@ -1023,7 +1026,7 @@ function LGUFishSpeciesManagement({ notify }) {
 
   useEffect(() => { loadSpecies(); }, []);
   // Remove a mistaken fish (delete, or merge into the correct fish when it has prices).
-  const remover = useRemoveFish({ notify, species, onDone: () => loadSpecies() });
+  const remover = useRemoveFish({ notify, species, onDone: () => loadSpecies(true) });
 
   const openAdd = () => {
     setEditing(null);
@@ -1061,7 +1064,7 @@ function LGUFishSpeciesManagement({ notify }) {
     try {
       const saved = await request(editing ? `${API}${editing.id}/` : API, editing ? "PATCH" : "POST", payload);
       if (photoFile) await uploadSpeciesPhoto(saved.id, photoFile);
-      await loadSpecies();
+      await loadSpecies(true);
       setShowForm(false);
       setEditing(null);
       notify(editing ? "Fish species updated successfully." : "Fish species added successfully.");
@@ -1079,7 +1082,7 @@ function LGUFishSpeciesManagement({ notify }) {
     setBusy(true);
     try {
       await request(`${API}${item.id}/`, "PATCH", { is_active: next });
-      await loadSpecies();
+      await loadSpecies(true);
       notify(`${item.name} ${next ? "activated" : "deactivated"} successfully.`);
     } catch (err) {
       notify(err.message);
@@ -1107,8 +1110,8 @@ function LGUFishSpeciesManagement({ notify }) {
         <button className="primary-btn" onClick={openAdd} disabled={busy}>+ Add Fish Species</button>
       </div>
 
-      <NonFishItems notify={notify} refreshKey={species.length} onRemoved={() => loadSpecies()} />
-      <SimilarFishNames notify={notify} refreshKey={species.length} onMerged={() => loadSpecies()} />
+      <NonFishItems notify={notify} refreshKey={species.length} onRemoved={() => loadSpecies(true)} />
+      <SimilarFishNames notify={notify} refreshKey={species.length} onMerged={() => loadSpecies(true)} />
 
       <div className="panel" style={{ marginTop: 18 }}>
         <div className="panel-header" style={{ gap: 12, flexWrap: "wrap" }}>
@@ -1123,9 +1126,11 @@ function LGUFishSpeciesManagement({ notify }) {
               counts={{ all: species.length, Active: species.filter((s) => s.is_active).length, Inactive: species.filter((s) => !s.is_active).length }} />
           </div>
         </div>
-        {error && <div className="info-box" role="alert">{error} <button className="secondary-btn" onClick={loadSpecies}>Retry</button></div>}
+        {error && <div className="info-box" role="alert">{error} <button className="secondary-btn" onClick={() => loadSpecies()}>Retry</button></div>}
         <div style={{ overflowX: "auto" }}>
-          <PagedTable style={{ width: "100%" }}>
+          {/* NOTE: resetKey = search + filter + sort. The page goes back to 1 only
+              when one of these changes, not after saving or removing a fish. */}
+          <PagedTable style={{ width: "100%" }} resetKey={`${search}|${statusFilter}|${sortBy}`}>
             <thead><tr><th>COMMON NAME</th><th>SCIENTIFIC NAME</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan="4">Loading fish species...</td></tr>

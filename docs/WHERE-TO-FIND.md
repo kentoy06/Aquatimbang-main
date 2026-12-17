@@ -42,6 +42,11 @@ Website: https://aquatimbang.pages.dev
 
 ## 🏛 LGU Officer account
 
+**Fish Species Management** (side menu, under LGU OFFICER):
+- Table of registered fish with Edit, Activate/Deactivate and Remove
+- After any of these buttons, the table stays on the page you were on
+  (it goes back to page 1 only when you search, filter or sort)
+
 **External Factors** (side menu, under PRICES & ANALYTICS):
 - "⟳ Update now" button (top right)
 - Blue box explaining what is filled in automatically
@@ -58,6 +63,9 @@ Website: https://aquatimbang.pages.dev
 - **Fair Markup Limits** card: 20% fair / 30% too high, plus the "basis" text
 - **Expected Unsold by Fish Condition** card: very fresh 3%, fresh 5%, fair 15%, poor 30%, plus the basis text
 - **Automatic External Factors** card: on/off switch, weather place, latitude/longitude, and the "Last update" result
+
+**Fish Species** page (side menu): the table also stays on the same page
+after editing, activating, deactivating or removing a fish.
 
 **External Factors** (side menu, under MONITORING):
 - Same as the LGU page: "Update now" and the Auto badges

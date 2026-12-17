@@ -16,6 +16,12 @@ import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
  *
  * pageSize  rows per page (default 10)
  * paged     false keeps the frame and header but shows every row
+ * resetKey  optional. NOTE: when given (e.g. the search text + filter + sort),
+ *           the table goes back to page 1 ONLY when this key changes. A
+ *           reload after Edit / Activate / Deactivate / Remove keeps the
+ *           officer on the same page (clamped to the last page if the list
+ *           got shorter). Without it, the old rule applies: page 1 whenever
+ *           the number of rows drops.
  */
 // Words that stay in capitals when a header is written in sentence case.
 const KEEP_CAPS = new Set(["LGU", "MAPE", "RMSE", "ID", "PDF", "CSV", "BFAR", "DVMF", "SARIMAX", "DOE", "PH", "KG/L"]);
@@ -50,9 +56,16 @@ function keepDatesOnOneLine(table) {
   }
 }
 
-export default function PagedTable({ pageSize = 10, paged = true, children, ...tableProps }) {
+export default function PagedTable({ pageSize = 10, paged = true, resetKey, children, ...tableProps }) {
   const tableRef = useRef(null);
   const [page, setPage] = useState(1);
+  const keepsPage = resetKey !== undefined;
+  // NOTE: a new search / filter / sort (a new resetKey) starts again at page 1.
+  const lastKey = useRef(resetKey);
+  if (keepsPage && lastKey.current !== resetKey) {
+    lastKey.current = resetKey;
+    if (page !== 1) setPage(1);
+  }
   const [count, setCount] = useState(0);
   const lastCount = useRef(0);
 
@@ -80,7 +93,9 @@ export default function PagedTable({ pageSize = 10, paged = true, children, ...t
     if (total !== lastCount.current) {
       // The list changed (new search or filter): go back to the first page,
       // unless rows were only added at the end (e.g. "load more").
-      if (total < lastCount.current || lastCount.current === 0) setPage(1);
+      // NOTE: with resetKey, a reload (rows briefly gone, or one fewer row)
+      // keeps the current page; only a new resetKey goes back to page 1.
+      if (!keepsPage && (total < lastCount.current || lastCount.current === 0)) setPage(1);
       lastCount.current = total;
       setCount(total);
     }
@@ -95,7 +110,7 @@ export default function PagedTable({ pageSize = 10, paged = true, children, ...t
       group.forEach((row) => { row.hidden = !show; });
       index += 1;
     }
-  }, [groups, page, pageSize, paged]);
+  }, [groups, page, pageSize, paged, keepsPage]);
 
   useLayoutEffect(() => {
     apply();

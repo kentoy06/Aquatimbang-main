@@ -2545,7 +2545,9 @@ const toggleStatus = async (s) => {
             counts={{ all: species.length, Active: species.filter((s) => s.status === "Active").length, Inactive: species.filter((s) => s.status === "Inactive").length }} />
         </div>
 
-        <PagedTable>
+        {/* NOTE: stay on the same page after Edit / Activate / Deactivate / Remove;
+            go back to page 1 only when the search, filter or sort changes. */}
+        <PagedTable resetKey={`${search}|${statusFilter}|${sortBy}`}>
           <thead>
             <tr>
               <th>SPECIES</th>
