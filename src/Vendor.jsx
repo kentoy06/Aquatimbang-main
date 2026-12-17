@@ -413,7 +413,7 @@ useEffect(() => {
         <header className="topbar">
           <button className="menu-toggle" onClick={() => setMenuOpen(true)} aria-label="Open menu" aria-expanded={menuOpen}>☰</button>
           <div>
-            <h1>{t("Fish Vendor")}</h1>
+            {/* NOTE: The role title (Fish Vendor) was removed from the top bar on request; the sidebar already shows who is signed in, so only today's date is shown here. */}
             <p>{new Date().toLocaleDateString("en-PH", { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</p>
           </div>
 
