@@ -47,6 +47,12 @@ Website: https://aquatimbang.pages.dev
 - After any of these buttons, the table stays on the page you were on
   (it goes back to page 1 only when you search, filter or sort)
 - The columns stay in the same place on every page
+- **Not fish** card (top) → **Review**: pop-up listing items that are not fish,
+  with why each was found, **It's a fish**, **Select an item that is not fish**
+  (search any fish) and **Remove selected**
+- **Duplicate names** card (top) → **Review**: pop-up with two tabs,
+  **Suggested pairs** and **Merge any two fish** (pick the fish to merge away
+  and the fish to keep)
 
 **External Factors** (side menu, under PRICES & ANALYTICS):
 - "⟳ Update now" button (top right)
@@ -67,6 +73,7 @@ Website: https://aquatimbang.pages.dev
 
 **Fish Species** page (side menu): the table also stays on the same page
 after editing, activating, deactivating or removing a fish.
+The same **Not fish** and **Duplicate names** cards and pop-ups are at the top.
 
 **External Factors** (side menu, under MONITORING):
 - Same as the LGU page: "Update now" and the Auto badges

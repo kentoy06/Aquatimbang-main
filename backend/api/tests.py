@@ -3204,6 +3204,33 @@ class HistoryNotificationNonFishTests(StallSampleTests):
         self.assertEqual(PriceRecord.objects.filter(fish_species_id=squid.pk).count(), 0)
 
 
+    def test_non_fish_check_finds_spellings_and_scientific_names(self):
+        """NOTE: "Aninikad" (another spelling) and "Balisa" (ark clam genus) are found; real fish are not."""
+        FishSpecies.objects.create(name="Aninikad")
+        FishSpecies.objects.create(name="Balisa", scientific_name="Lamarcka ventricosa (formerly Arca ventricosa)")
+        FishSpecies.objects.create(name="Haluan")  # a fish (Channa striata), though it looks like "halaan"
+        FishSpecies.objects.create(name="Bangus", scientific_name="Chanos chanos")
+        rows = {row["name"]: row for row in self.client.get("/api/fish-species/non-fish/").data}
+        self.assertEqual(set(rows), {"Aninikad", "Balisa"})
+        self.assertEqual(rows["Balisa"]["kind"], "shellfish")
+        self.assertIn("aninicad", rows["Aninikad"]["why"])
+
+    def test_its_a_fish_hides_an_item_from_the_check(self):
+        item = FishSpecies.objects.create(name="Aninikad")
+        done = self.client.post(f"/api/fish-species/{item.pk}/confirm-fish/", {"fish": True}, format="json")
+        self.assertEqual(done.status_code, 200, done.data)
+        self.assertEqual(self.client.get("/api/fish-species/non-fish/").data, [])
+        self.client.post(f"/api/fish-species/{item.pk}/confirm-fish/", {"fish": False}, format="json")
+        self.assertEqual([r["name"] for r in self.client.get("/api/fish-species/non-fish/").data], ["Aninikad"])
+
+    def test_remove_an_item_chosen_by_hand(self):
+        """Any fish can be removed as not fish, also one the check did not find."""
+        item = FishSpecies.objects.create(name="Sample Item")
+        done = self.client.post("/api/fish-species/remove-non-fish/", {"ids": [item.pk]}, format="json")
+        self.assertEqual(done.status_code, 200, done.data)
+        self.assertFalse(FishSpecies.objects.filter(pk=item.pk).exists())
+
+
 class RemoveNonFishMigrationTests(StallSampleTests):
     def test_migration_removes_only_non_fish(self):
         from importlib import import_module

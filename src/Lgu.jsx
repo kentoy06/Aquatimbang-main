@@ -1110,8 +1110,12 @@ function LGUFishSpeciesManagement({ notify }) {
         <button className="primary-btn" onClick={openAdd} disabled={busy}>+ Add Fish Species</button>
       </div>
 
-      <NonFishItems notify={notify} refreshKey={species.length} onRemoved={() => loadSpecies(true)} />
-      <SimilarFishNames notify={notify} refreshKey={species.length} onMerged={() => loadSpecies(true)} />
+      {/* NOTE: two catalog checks side by side; each opens its own pop-up.
+          species = the full fish list, so an item can also be chosen by hand. */}
+      <div className="catalog-checks">
+        <NonFishItems notify={notify} species={species} refreshKey={species.length} onRemoved={() => loadSpecies(true)} />
+        <SimilarFishNames notify={notify} species={species} refreshKey={species.length} onMerged={() => loadSpecies(true)} />
+      </div>
 
       <div className="panel" style={{ marginTop: 18 }}>
         <div className="panel-header" style={{ gap: 12, flexWrap: "wrap" }}>

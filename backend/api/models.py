@@ -475,6 +475,11 @@ class FishSpecies(models.Model):
     # misspelled fish is merged into this one.
     aliases = models.JSONField(default=list, blank=True)
 
+    # NOTE: set when the LGU or Administrator presses "It's a fish" in the
+    # "Not fish" check, so an item the automatic check flagged by mistake
+    # (e.g. a fish whose name looks like a shellfish word) is not listed again.
+    confirmed_fish = models.BooleanField(default=False)
+
     # Determines whether the species can currently be used.
 
     is_active = models.BooleanField(default=True)

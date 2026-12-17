@@ -2125,17 +2125,6 @@ table th {
 .species-side-info .profile-badges { margin-top: 6px; }
 
 /* Possible duplicate fish names (different spellings) */
-.similar-names { border: 1px solid #fedf89; background: #fffaeb; border-radius: 14px; margin: 0 0 16px; overflow: hidden; }
-.similar-names-bar { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: none; border: 0; text-align: left; cursor: pointer; font: inherit; }
-.similar-names-icon { width: 34px; height: 34px; border-radius: 10px; background: #fef0c7; color: #b54708; display: grid; place-items: center; flex: none; font-size: 16px; }
-.similar-names-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
-.similar-names-text strong { color: #93370d; font-size: 14.5px; }
-.similar-names-text small { color: #7a2e0e; font-size: 12.5px; }
-.similar-names-toggle { flex: none; font-weight: 700; font-size: 13px; color: #b54708; background: #fff; border: 1px solid #fedf89; border-radius: 999px; padding: 6px 14px; }
-.similar-names-body { border-top: 1px solid #fedf89; background: #fff; padding: 14px 16px; }
-.similar-names-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-.similar-names-tools input { padding: 9px 12px; border: 1px solid #d0d5dd; border-radius: 10px; min-width: 220px; font: inherit; }
-.similar-names-tools .muted-text { font-size: 12.5px; }
 .similar-names-table { border: 1px solid #eaecf0; border-radius: 12px; overflow: hidden; }
 .similar-names-row { display: grid; grid-template-columns: 1fr 1fr 1.6fr 1.3fr; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid #f2f4f7; font-size: 13.5px; }
 .similar-names-row:first-child { border-top: 0; }
@@ -2155,7 +2144,6 @@ table th {
 }
 .similar-names-why { gap: 3px !important; }
 .similar-names-why .dup-badge { justify-self: start; }
-.similar-names-all { margin-left: auto; padding: 8px 14px; font-size: 13px; }
 .similar-names-legend { margin: 0 0 10px; font-size: 12px; color: #667085; line-height: 1.9; }
 .dup-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .dup-badge.high { background: #dcfae6; color: #067647; }
@@ -2341,16 +2329,6 @@ table th {
 .bottom-nav button.active .bottom-nav-icon { color: #fff; background: linear-gradient(145deg, var(--tile-on-a), var(--tile-on-b)); }
 
 /* Items in Fish Species that are not fish */
-.non-fish { border: 1px solid #fecdca; background: #fff6f5; border-radius: 14px; margin: 0 0 16px; padding: 12px 16px; }
-.non-fish-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.non-fish-icon { width: 34px; height: 34px; border-radius: 10px; background: #fee4e2; display: grid; place-items: center; flex: none; font-size: 17px; }
-.non-fish-text { flex: 1; display: grid; gap: 2px; min-width: 200px; }
-.non-fish-text strong { color: #912018; font-size: 14.5px; }
-.non-fish-text small { color: #7a271a; font-size: 12.5px; }
-.non-fish-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.non-fish-list label { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #fecdca; border-radius: 999px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
-.non-fish-list label small { color: #667085; }
-.non-fish-list label.kept { opacity: .55; text-decoration: line-through; }
 /* Import: choose which fish to import */
 .import-fish-pick { margin-top: 12px; border: 1px solid #e4e7ec; border-radius: 12px; padding: 12px 14px; background: #fcfcfd; }
 .import-fish-pick header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13.5px; }
@@ -2359,3 +2337,143 @@ table th {
 .import-fish-list label.off { opacity: .55; text-decoration: line-through; }
 .import-fish-list label.not-fish { border-color: #fecdca; background: #fff6f5; cursor: not-allowed; }
 .import-fish-list label small { color: #667085; }
+
+
+/* ---------- Fish catalog checks: Not fish and Duplicate names ----------
+   NOTE: two summary cards on the Fish Species page; each opens a pop-up in
+   the same frame as the Edit Fish pop-up. Icons are white line icons on the
+   gradient tiles of the side menu (red: remove, orange: merge). */
+.catalog-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 0 18px; }
+@media (max-width: 900px) { .catalog-checks { grid-template-columns: 1fr; } }
+.check-card {
+  display: flex; align-items: center; gap: 14px; padding: 16px 18px; background: #fff;
+  border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); min-width: 0;
+}
+.check-tile {
+  width: 46px; height: 46px; flex: none; border-radius: 14px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(145deg, var(--tile-a), var(--tile-b));
+  box-shadow: 0 6px 14px rgba(8, 47, 73, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.danger .check-tile { background: linear-gradient(145deg, #ff6b7a, #d92d45); box-shadow: 0 6px 14px rgba(217, 45, 69, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.warning .check-tile { background: linear-gradient(145deg, var(--tile-on-a), var(--tile-on-b)); box-shadow: 0 6px 14px rgba(234, 88, 12, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.check-card-text { flex: 1; min-width: 0; }
+.check-card-text h3 { margin: 0 0 3px; font-size: 15.5px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.check-card-text p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.check-count {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; background: #eef3f8; color: #44566a;
+}
+.danger .check-card-text .check-count { background: #ffe4e8; color: #be123c; }
+.warning .check-card-text .check-count { background: #ffedd5; color: #c2410c; }
+.check-open {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 9px 14px 9px 18px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff; color: var(--navy-800); font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.check-open:hover { border-color: var(--aqua); color: var(--ocean); background: #f3fbfd; }
+
+.modal.check-modal {
+  max-width: 860px; width: 100%; padding: 0; display: flex; flex-direction: column; max-height: min(88vh, 860px);
+  overflow: hidden; border-radius: 20px; border-top: 5px solid var(--aqua); font-family: "Poppins", "Segoe UI", Arial, sans-serif;
+}
+.modal.check-modal.danger { border-top-color: var(--coral); }
+.modal.check-modal.warning { border-top-color: var(--orange); }
+.check-modal-head { display: flex; align-items: flex-start; gap: 14px; padding: 20px 24px 14px; border-bottom: 1px solid #edf1f5; }
+.check-modal-head > div { flex: 1; min-width: 0; }
+.check-modal-head h3 { margin: 0 0 4px; font-family: "Playfair Display", Georgia, serif; font-size: 22px; font-weight: 700; color: var(--navy-900); }
+.check-modal-head p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.check-modal-body { padding: 16px 24px 20px; overflow-y: auto; flex: 1; }
+.check-modal-foot {
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
+  padding: 14px 24px; border-top: 1px solid #edf1f5; background: #f8fafc;
+}
+.check-modal-foot .check-summary { margin-right: auto; font-size: 13px; color: #475467; }
+.check-modal-foot .secondary-btn, .check-modal-foot .primary-btn, .check-modal-foot .confirm-danger-btn { width: auto; margin: 0; padding: 10px 18px; font-size: 14px; }
+.check-action { display: inline-flex !important; align-items: center; justify-content: center; gap: 7px; }
+
+.check-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 0 6px; }
+.check-section-head:not(:first-child) { margin-top: 20px; padding-top: 16px; border-top: 1px dashed #dde6ee; }
+.check-section-head h4 { margin: 0; font-size: 14.5px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.check-help { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.check-links { display: flex; gap: 12px; }
+.check-links button { border: 0; background: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ocean); cursor: pointer; }
+.check-links button:hover { text-decoration: underline; }
+.check-list { list-style: none; margin: 0; padding: 0; border: 1px solid #e3eaf1; border-radius: 14px; overflow: hidden; }
+.check-item { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) auto; gap: 12px; align-items: center; padding: 10px 14px; border-top: 1px solid #edf1f5; }
+.check-item:first-child { border-top: 0; }
+.check-item.off { background: #f8fafc; }
+.check-item.off .check-item-name, .check-item.off .check-item-why { opacity: .5; }
+.check-item-main { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
+.check-item-main input { width: 18px; height: 18px; accent-color: #d92d45; flex: none; }
+.check-item-name { display: grid; min-width: 0; }
+.check-item-name b { font-size: 14px; color: var(--ink); }
+.check-item-name small, .check-item-why small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.check-item-why { display: grid; gap: 3px; justify-items: start; min-width: 0; }
+.check-chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: #ffe4e8; color: #be123c; }
+.check-chip::first-letter { text-transform: uppercase; }
+.check-chip.hand { background: #e0f2fe; color: #0e5f86; }
+.check-mini {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid #cfdbe6; background: #fff; color: #334155; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.check-mini:hover:not(:disabled) { border-color: var(--aqua); color: var(--ocean); background: #f3fbfd; }
+.check-mini:disabled { opacity: .55; cursor: wait; }
+.check-empty { display: flex; align-items: center; gap: 8px; padding: 14px; border-radius: 12px; background: #ecfdf3; color: #067647; font-size: 13px; }
+.check-add {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600;
+  border: 1px dashed var(--ocean); color: var(--ocean); background: #f3fbfd; cursor: pointer;
+}
+.check-add:hover { background: #e3f6fa; }
+.check-picker { display: grid; gap: 8px; margin-bottom: 10px; justify-items: end; }
+.check-picker .fish-picker { width: 100%; }
+.check-picker .secondary-btn { width: auto; padding: 8px 16px; font-size: 13px; }
+
+.check-tabs { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 14px; background: #eef3f8; flex-wrap: wrap; }
+.check-tabs button {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 10px; padding: 8px 14px;
+  background: transparent; color: #44566a; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.check-tabs button.on { background: #fff; color: var(--navy-900); box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1); }
+
+.fish-picker { display: grid; gap: 6px; }
+.fish-picker > label { font-size: 13px; font-weight: 600; color: #344054; }
+.fish-picker-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid #cfdbe6; border-radius: 12px; background: #fff; color: var(--muted); }
+.fish-picker-search:focus-within { border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(63, 193, 217, 0.18); }
+.fish-picker-search input { flex: 1; min-width: 0; border: 0 !important; outline: 0; padding: 10px 0 !important; font: inherit; font-size: 14px; background: transparent; box-shadow: none !important; }
+.fish-picker-list { list-style: none; margin: 0; padding: 4px; max-height: 236px; overflow-y: auto; border: 1px solid #e3eaf1; border-radius: 12px; background: #fff; }
+.fish-picker-list button {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border: 0; border-radius: 10px;
+  background: none; text-align: left; font: inherit; cursor: pointer; color: var(--muted);
+}
+.fish-picker-list button:hover, .fish-picker-list button.on { background: #f3fbfd; color: var(--ocean); }
+.fish-picker-list button > span:not([aria-hidden]) { flex: 1; display: grid; min-width: 0; }
+.fish-picker-list b { font-size: 13.5px; color: var(--ink); }
+.fish-picker-list small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fish-picker-empty { padding: 10px; font-size: 12.5px; color: var(--muted); }
+
+.similar-names-tools { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.similar-names-tools .fish-picker-search { flex: 1; min-width: 220px; max-width: 340px; }
+.similar-names-all { margin-left: auto; width: auto !important; padding: 9px 16px !important; font-size: 13px !important; }
+.dup-fish { display: flex !important; align-items: center; gap: 10px; }
+.dup-fish > span:last-child { display: grid; min-width: 0; }
+
+.merge-hand { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: start; }
+.merge-step h4 { margin: 0 0 8px; font-size: 14px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 8px; }
+.merge-num {
+  width: 24px; height: 24px; border-radius: 8px; display: inline-grid; place-items: center; font-size: 12.5px; color: #fff;
+  background: linear-gradient(145deg, var(--tile-a), var(--tile-b));
+}
+.merge-arrow { display: grid; justify-items: center; gap: 8px; padding-top: 40px; color: var(--orange-dark); }
+.merge-chosen { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid #e3eaf1; background: #f8fafc; }
+.merge-chosen.from { border-color: #fed7aa; background: #fff7ed; }
+.merge-chosen.into { border-color: #a7f3d0; background: #ecfdf5; }
+.merge-chosen > span { flex: 1; display: grid; min-width: 0; }
+.merge-chosen b { font-size: 14.5px; color: var(--ink); }
+.merge-chosen small { font-size: 12px; color: var(--muted); }
+.merge-preview { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #fff7ed; color: #9a3412; font-size: 13px; line-height: 1.55; }
+.merge-preview .ui-icon { flex: none; margin-top: 2px; }
+@media (max-width: 700px) {
+  .check-item { grid-template-columns: 1fr; }
+  .merge-hand { grid-template-columns: 1fr; }
+  .merge-arrow { padding-top: 0; transform: rotate(90deg); }
+  .check-modal-head, .check-modal-body, .check-modal-foot { padding-left: 16px; padding-right: 16px; }
+}

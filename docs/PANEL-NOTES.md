@@ -219,6 +219,54 @@ for prices stays correct and up to date → better market information.
 
 ---
 
+## 5b. Fish catalog checks: "Not fish" and "Duplicate names"
+
+**Files:** `src/components/NonFishItems.jsx`, `src/components/SimilarFishNames.jsx`,
+`src/components/CatalogCheck.jsx` (card, pop-up, fish search),
+`backend/api/species_tools.py` (`non_fish_reason`), `backend/api/views.py`
+(`non_fish`, `confirm_fish`), field `FishSpecies.confirmed_fish` (migration 0051).
+
+On the Fish Species page there are now two cards, **Not fish** and
+**Duplicate names**. Each opens its own pop-up, like the Edit Fish pop-up.
+
+**Not fish: how items are found.** AquaTimbang tracks fish only. An item is
+listed when one of these is true (checked in this order):
+1. A word of the name is a not-fish word, e.g. *pusit* (squid), *hipon*
+   (shrimp), *tahong* (mussel). The list covers English, Filipino and Cebuano.
+2. A word of the name is **another spelling** of a not-fish word, e.g.
+   *Aninikad* for *aninicad*. The words are compared after the spelling rules
+   (o = u, e = i, ao = aw, double letters count once). Formula:
+   `similarity = SequenceMatcher(word, not-fish word).ratio()`, listed when
+   `similarity ≥ 0.86`, for words of 5 letters or more. Known fish (e.g.
+   *Haluan*, which looks like *halaan*, a clam) and fish whose scientific name
+   is already a fish genus are skipped.
+3. The **scientific name** is a not-fish genus, e.g. *Lamarcka ventricosa*
+   (ark clam) for *Balisa*, *Penaeus* (shrimp), *Scylla* (mud crab).
+
+Before, only check 1 existed, which is why only one item was found.
+
+**What the officer can do:**
+- Untick an item to keep it this time, or press **It's a fish** to keep it
+  for good (`confirmed_fish = true`; the check won't list it again).
+- **Select an item that is not fish**: search the whole fish list and add
+  any item by hand, even one the check did not find.
+- **Remove selected**: removes the items and their prices after a
+  confirmation. The Audit Log keeps what was removed.
+
+**Duplicate names**, two tabs:
+- **Suggested pairs**: same as before (rated Very likely / Check / Probably
+  different from the spelling, the prices and the days priced).
+- **Merge any two fish** (new): for a duplicate the system did not suggest
+  (e.g. a local name and its English name). Pick (1) the fish to merge away
+  and (2) the fish to keep. The prices of (1) move to (2), and the name of (1)
+  becomes another name of (2), so later imports match it. If both have a price
+  on the same day in the same market, the kept fish's price stays.
+
+**Goal:** only fish, each under one name, so price records and forecasts are
+not split or mixed → fair pricing and better market information.
+
+---
+
 ## 6. What already runs on its own (automation)
 
 | Task | How it is automated | File |
