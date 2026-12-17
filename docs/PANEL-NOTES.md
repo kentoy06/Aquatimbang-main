@@ -207,6 +207,13 @@ and `src/components/FishProfileModal.jsx`
 - If a removed fish makes the list one page shorter, the table shows the last
   page that still exists.
 
+- The columns (Common name, Scientific name, Status, Actions) now have fixed
+  widths (`table-layout: fixed` + `<colgroup>`: 26% / 30% / 14% / 30%), so
+  they stay in the same place on every page. Before, the browser sized the
+  columns from the rows on the current page only, so a long scientific name
+  on page 2 moved them. A long name now wraps onto two lines instead.
+  The Administrator's Fish Species table got the same fix.
+
 **Goal:** officers can update the fish catalog faster, so the list of fish used
 for prices stays correct and up to date → better market information.
 

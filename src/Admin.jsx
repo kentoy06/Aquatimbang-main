@@ -2547,7 +2547,10 @@ const toggleStatus = async (s) => {
 
         {/* NOTE: stay on the same page after Edit / Activate / Deactivate / Remove;
             go back to page 1 only when the search, filter or sort changes. */}
-        <PagedTable resetKey={`${search}|${statusFilter}|${sortBy}`}>
+        {/* NOTE: fixed column widths, so the columns stay in the same place on
+            every page (before, a long description on one page moved them). */}
+        <PagedTable style={{ tableLayout: "fixed", minWidth: 900 }} resetKey={`${search}|${statusFilter}|${sortBy}`}>
+          <colgroup><col style={{ width: "24%" }} /><col style={{ width: "28%" }} /><col style={{ width: "12%" }} /><col style={{ width: "11%" }} /><col style={{ width: "10%" }} /><col style={{ width: "15%" }} /></colgroup>
           <thead>
             <tr>
               <th>SPECIES</th>
