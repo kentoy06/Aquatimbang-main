@@ -1269,6 +1269,15 @@ class SystemSetting(models.Model):
     fair_markup_percent = models.DecimalField(max_digits=5, decimal_places=2, default=20)
     high_markup_percent = models.DecimalField(max_digits=5, decimal_places=2, default=30)
     markup_basis = models.CharField(max_length=300, blank=True, default="")
+    # Starting spoilage % (fish left unsold or spoiled) for each condition of
+    # the fish when bought, used by the Profit Helper until there are enough
+    # end-of-day records (see api/spoilage.py). Default values until replaced
+    # by the team's survey; `spoilage_basis` says where they come from.
+    spoilage_very_fresh_percent = models.DecimalField(max_digits=5, decimal_places=2, default=3)
+    spoilage_fresh_percent = models.DecimalField(max_digits=5, decimal_places=2, default=5)
+    spoilage_fair_percent = models.DecimalField(max_digits=5, decimal_places=2, default=15)
+    spoilage_poor_percent = models.DecimalField(max_digits=5, decimal_places=2, default=30)
+    spoilage_basis = models.CharField(max_length=300, blank=True, default="")
 
     updated_by = models.ForeignKey(
         "auth.User",
@@ -1378,6 +1387,42 @@ class WeightEntry(models.Model):
 
     def __str__(self):
         return f"{self.user.username}: {self.weight_kg} kg {self.fish_species.name} = {self.computed_price}"
+
+
+class LeftoverRecord(models.Model):
+    """
+    A Fish Vendor's end-of-day record: how many kilos of a fish they bought
+    and how many were left unsold or spoiled. The Profit Helper learns each
+    fish's expected unsold % from these records (api/spoilage.py), instead
+    of the vendor guessing.
+    """
+
+    CONDITION_VERY_FRESH = "very_fresh"
+    CONDITION_FRESH = "fresh"
+    CONDITION_FAIR = "fair"
+    CONDITION_POOR = "poor"
+    # Condition of the fish when bought, judged by look and touch.
+    CONDITION_CHOICES = [
+        (CONDITION_VERY_FRESH, "Very fresh (bright eyes, red gills, firm)"),
+        (CONDITION_FRESH, "Fresh"),
+        (CONDITION_FAIR, "Fair (soft, dull eyes)"),
+        (CONDITION_POOR, "Poor"),
+    ]
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="leftover_records")
+    fish_species = models.ForeignKey(FishSpecies, on_delete=models.PROTECT, related_name="leftover_records")
+    date = models.DateField()
+    condition = models.CharField(max_length=12, choices=CONDITION_CHOICES, default=CONDITION_FRESH)
+    kg_bought = models.DecimalField(max_digits=10, decimal_places=2)
+    # Kilos not sold by the end of the day, or thrown away.
+    kg_left = models.DecimalField(max_digits=10, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+
+    def __str__(self):
+        return f"{self.user.username} {self.date}: {self.kg_left}/{self.kg_bought} kg {self.fish_species.name} left"
 
 
 class ReportLog(models.Model):

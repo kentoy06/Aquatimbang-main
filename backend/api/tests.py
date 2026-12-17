@@ -3218,3 +3218,81 @@ class RemoveNonFishMigrationTests(StallSampleTests):
         self.assertTrue(FishSpecies.objects.filter(pk=self.fish.pk).exists())
         self.assertEqual(PriceRecord.objects.filter(fish_species_id=squid.pk).count(), 0)
         self.assertTrue(ActivityLog.objects.filter(target_name="Pusit", actor_username="system").exists())
+
+
+class SpoilageTests(TestCase):
+    """Expected unsold % from fish condition and end-of-day records."""
+
+    def setUp(self):
+        from .models import SystemSetting
+        cache.clear()
+        self.cebu = Municipality.objects.create(name="Cebu City", province="Cebu")
+        self.fish = FishSpecies.objects.create(name="Alumahan")
+        self.role = Role.objects.get_or_create(name="Fish Vendor")[0]
+        self.vendors = [self.make(f"v{i}") for i in range(4)]
+        SystemSetting.load()
+
+    def make(self, username, role=None):
+        user = User.objects.create_user(username, f"{username}@example.com", "TestPass123!")
+        UserProfile.objects.create(user=user, role=role or self.role, municipality=self.cebu, account_status="approved", is_active=True)
+        return user
+
+    def api(self, user):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.get_or_create(user=user)[0].key}")
+        return client
+
+    def rate(self, user, condition="fresh"):
+        return self.api(user).get("/api/spoilage-rate/", {"species": self.fish.pk, "condition": condition}).data
+
+    def log(self, user, bought, left, condition="fresh"):
+        return self.api(user).post("/api/leftover-records/", {
+            "fish_species": self.fish.pk, "condition": condition, "kg_bought": bought, "kg_left": left,
+        }, format="json")
+
+    def test_default_then_all_vendors_then_own(self):
+        # No records: the Administrator's default for the condition.
+        self.assertEqual(self.rate(self.vendors[0]), {"percent": 5.0, "source": "default", "records": 0, "kg_bought": 0, "days": 60, "condition": "fresh"})
+        self.assertEqual(self.rate(self.vendors[0], "poor")["percent"], 30.0)
+        # 5 records from other vendors: all vendors' rate, weighted by kilos.
+        for user, bought, left in [(self.vendors[1], 10, 1), (self.vendors[1], 30, 3), (self.vendors[2], 20, 4), (self.vendors[2], 20, 0), (self.vendors[3], 20, 2)]:
+            self.assertEqual(self.log(user, bought, left).status_code, 201)
+        data = self.rate(self.vendors[0])
+        self.assertEqual((data["source"], data["records"], data["percent"]), ("all_vendors", 5, 10.0))  # 10 / 100 kg
+        # Other conditions are counted separately.
+        self.assertEqual(self.rate(self.vendors[0], "fair")["source"], "default")
+        # 3 of the vendor's own records: their own rate.
+        for bought, left in [(10, 2), (10, 2), (20, 4)]:
+            self.log(self.vendors[0], bought, left)
+        data = self.rate(self.vendors[0])
+        self.assertEqual((data["source"], data["records"], data["percent"]), ("own", 3, 20.0))
+
+    def test_old_records_are_ignored(self):
+        from .models import LeftoverRecord
+        old = timezone.localdate() - datetime.timedelta(days=90)
+        for _ in range(3):
+            LeftoverRecord.objects.create(user=self.vendors[0], fish_species=self.fish, date=old, kg_bought=10, kg_left=9)
+        self.assertEqual(self.rate(self.vendors[0])["source"], "default")
+
+    def test_record_validation_and_privacy(self):
+        self.assertEqual(self.log(self.vendors[0], 10, 12).status_code, 400)      # more left than bought
+        self.assertEqual(self.log(self.vendors[0], 0, 0).status_code, 400)        # nothing bought
+        self.assertEqual(self.log(self.vendors[0], 10, 1, "rotten").status_code, 400)
+        mine = self.log(self.vendors[0], 10, 1).data
+        self.assertEqual(mine["percent_left"], 10.0)
+        # Others can't see or delete it; LGU Officers can't add records.
+        self.assertEqual(self.api(self.vendors[1]).get("/api/leftover-records/").data, [])
+        self.assertEqual(self.api(self.vendors[1]).delete(f"/api/leftover-records/{mine['id']}/").status_code, 404)
+        lgu = self.make("lgu", Role.objects.get_or_create(name="LGU Officer")[0])
+        self.assertEqual(self.api(lgu).post("/api/leftover-records/", {}, format="json").status_code, 403)
+        self.assertEqual(self.api(self.vendors[0]).delete(f"/api/leftover-records/{mine['id']}/").status_code, 200)
+
+    def test_admin_sets_spoilage_defaults(self):
+        from .models import SystemSetting
+        admin = self.make("admin", Role.objects.get_or_create(name="Administrator")[0])
+        bad = self.api(admin).patch("/api/system-settings/", {"spoilage_poor_percent": "95"}, format="json")
+        self.assertEqual(bad.status_code, 400)
+        ok = self.api(admin).patch("/api/system-settings/", {"spoilage_fresh_percent": "7", "spoilage_basis": " Survey "}, format="json")
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(SystemSetting.load().spoilage_basis, "Survey")
+        self.assertEqual(self.rate(self.vendors[0])["percent"], 7.0)

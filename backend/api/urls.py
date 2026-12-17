@@ -49,6 +49,9 @@ from .views import (
     system_settings,
     weight_entries,
     delete_weight_entry,
+    leftover_records,
+    delete_leftover_record,
+    spoilage_rate,
     reports,
     pending_registrations,
     registration_options,
@@ -292,6 +295,9 @@ urlpatterns = [
         delete_weight_entry,
         name="delete-weight-entry"
     ),
+    path("leftover-records/", leftover_records, name="leftover-records"),
+    path("leftover-records/<int:record_id>/", delete_leftover_record, name="delete-leftover-record"),
+    path("spoilage-rate/", spoilage_rate, name="spoilage-rate"),
 
     # Log of exported reports.
     path(
