@@ -193,6 +193,23 @@ and `src/components/FishProfileModal.jsx`
   `SESSION_IDLE_MINUTES`) stays on for security, so an unattended computer at
   the market doesn't stay logged in.
 
+## 5a. Fish Species Management keeps your page
+
+**Files:** `src/components/PagedTable.jsx` (prop `resetKey`), `src/Lgu.jsx`
+(`LGUFishSpeciesManagement`, `loadSpecies(quiet)`), `src/Admin.jsx` (`FishSpecies`)
+
+- Before: after **Edit**, **Activate**, **Deactivate** or **Remove** on, say,
+  page 5, the list reloaded and jumped back to page 1.
+- Now the officer stays on the same page. The list reloads quietly (the rows
+  stay on screen), and the table only goes back to page 1 when the **search
+  text, the Active/Inactive filter or the sort** changes
+  (`resetKey = search + filter + sort`).
+- If a removed fish makes the list one page shorter, the table shows the last
+  page that still exists.
+
+**Goal:** officers can update the fish catalog faster, so the list of fish used
+for prices stays correct and up to date → better market information.
+
 ---
 
 ## 6. What already runs on its own (automation)
