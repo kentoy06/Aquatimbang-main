@@ -27,6 +27,9 @@ The team must be able to explain every change to their capstone panel.
 - Say how the change supports the system's goals: fair pricing,
   transparency, and better market information.
 - Update `docs/PANEL-NOTES.md` when a feature, formula or automation changes.
+- Update `docs/WHERE-TO-FIND.md` when a feature is added or moved: which
+  account, which side menu button, and what is on that page. In the pull
+  request description, also say where to find the change.
 
 ## Checks before pushing
 
