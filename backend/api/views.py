@@ -75,6 +75,10 @@ def login_user(request):
     # Once a day, archive vendor accounts unused for 5 years.
     from .archiving import archive_once_a_day
     archive_once_a_day()
+    # NOTE: Once a day, fill in holidays, weather and fuel price on their own
+    # (see auto_factors.py). Runs in the background so login stays fast.
+    from .auto_factors import update_once_a_day
+    update_once_a_day()
     # Spaces typed before or after the username are ignored.
     username = str(request.data.get("username") or "").strip()
     password = request.data.get("password")
@@ -3212,8 +3216,17 @@ class ExternalFactorViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_update(self, serializer):
-        factor = serializer.save()
+        # NOTE: once a person edits a day, the system stops changing it.
+        factor = serializer.save(auto_filled=False, recorded_by=self.request.user)
         log_activity(self.request.user, "updated", "ExternalFactor", factor.pk, str(factor.date), self._details(factor))
+
+    @action(detail=False, methods=["post"], url_path="auto-update")
+    def auto_update(self, request):
+        """Fill in holidays, weather and fuel now (LGU Officer / Administrator)."""
+        from .auto_factors import update_external_factors
+        result = update_external_factors()
+        log_activity(request.user, "ran automatic update", "ExternalFactor", 0, "External factors", result)
+        return Response(result)
 
     @transaction.atomic
     def perform_destroy(self, instance):
@@ -3595,6 +3608,10 @@ def list_users(request):
         return refused
     from .archiving import archive_once_a_day
     archive_once_a_day()
+    # NOTE: Once a day, fill in holidays, weather and fuel price on their own
+    # (see auto_factors.py). Runs in the background so login stays fast.
+    from .auto_factors import update_once_a_day
+    update_once_a_day()
 
     if request.method == "GET":
         profiles = UserProfile.objects.select_related(
@@ -4136,6 +4153,111 @@ def delete_weight_entry(request, entry_id):
     if not deleted:
         return Response({"message": "Calculation not found."}, status=status.HTTP_404_NOT_FOUND)
     return Response({"message": "Calculation removed."})
+
+
+# ============================================================
+# END-OF-DAY LEFTOVERS AND EXPECTED UNSOLD % (Profit Helper)
+# ============================================================
+# NOTE: vendors record kilos bought and kilos left unsold or spoiled; the
+# Profit Helper's "expected unsold or spoiled %" is computed from these
+# records (see api/spoilage.py for the formula and the order of sources).
+
+def leftover_row(record):
+    return {
+        "id": record.id,
+        "fish_species": record.fish_species_id,
+        "fish_name": record.fish_species.name,
+        "date": record.date,
+        "condition": record.condition,
+        "kg_bought": float(record.kg_bought),
+        "kg_left": float(record.kg_left),
+        "percent_left": round(float(record.kg_left / record.kg_bought * 100), 1) if record.kg_bought else None,
+    }
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def leftover_records(request):
+    """
+    GET: your end-of-day records (newest first, optional ?species=).
+    POST {fish_species, condition, kg_bought, kg_left, date?}: add one.
+    """
+    from .models import LeftoverRecord
+
+    if approved_role(request.user) != "Fish Vendor":
+        return Response({"message": "Only Fish Vendors keep end-of-day records."}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == "GET":
+        records = LeftoverRecord.objects.filter(user=request.user).select_related("fish_species")
+        species = request.query_params.get("species")
+        if species and species.isdigit():
+            records = records.filter(fish_species_id=int(species))
+        return Response([leftover_row(r) for r in records[:100]])
+
+    errors = {}
+    amounts = {}
+    for field, label in (("kg_bought", "Kilos bought"), ("kg_left", "Kilos left unsold or spoiled")):
+        try:
+            amounts[field] = Decimal(str(request.data.get(field))).quantize(Decimal("0.01"))
+        except (InvalidOperation, ValueError, TypeError):
+            errors[field] = f"{label}: enter a number of kilograms."
+    if not errors:
+        if amounts["kg_bought"] <= 0:
+            errors["kg_bought"] = "Kilos bought must be more than zero."
+        elif amounts["kg_bought"] > MAX_WEIGHT_KG:
+            errors["kg_bought"] = f"Kilos bought must be at most {MAX_WEIGHT_KG:,} kg."
+        if amounts["kg_left"] < 0:
+            errors["kg_left"] = "Kilos left can't be negative."
+        elif "kg_bought" not in errors and amounts["kg_left"] > amounts["kg_bought"]:
+            errors["kg_left"] = "Kilos left can't be more than kilos bought."
+    condition = request.data.get("condition") or LeftoverRecord.CONDITION_FRESH
+    if condition not in dict(LeftoverRecord.CONDITION_CHOICES):
+        errors["condition"] = "Choose the condition of the fish."
+    species_id = str(request.data.get("fish_species", ""))
+    species = FishSpecies.objects.filter(pk=int(species_id), is_active=True).first() if species_id.isdigit() else None
+    if species is None:
+        errors["fish_species"] = "Choose a fish species."
+    today = timezone.localdate()
+    day = today
+    if request.data.get("date"):
+        from django.utils.dateparse import parse_date
+        day = parse_date(str(request.data.get("date"))) if isinstance(request.data.get("date"), str) else None
+        if day is None:
+            errors["date"] = "Enter the date as YYYY-MM-DD."
+        elif day > today or day < today - timedelta(days=30):
+            errors["date"] = "The date must be within the last 30 days."
+    if errors:
+        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+
+    record = LeftoverRecord.objects.create(
+        user=request.user, fish_species=species, date=day, condition=condition, **amounts,
+    )
+    return Response(leftover_row(record), status=status.HTTP_201_CREATED)
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated])
+def delete_leftover_record(request, record_id):
+    """Remove one of your end-of-day records."""
+    from .models import LeftoverRecord
+    deleted, _ = LeftoverRecord.objects.filter(pk=record_id, user=request.user).delete()
+    if not deleted:
+        return Response({"message": "Record not found."}, status=status.HTTP_404_NOT_FOUND)
+    return Response({"message": "Record removed."})
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def spoilage_rate(request):
+    """GET ?species=&condition=: the expected unsold or spoiled % and its basis."""
+    from .spoilage import expected_unsold
+    if approved_role(request.user) is None:
+        return Response({"message": "An approved account is required."}, status=status.HTTP_403_FORBIDDEN)
+    species_id = request.query_params.get("species", "")
+    species = FishSpecies.objects.filter(pk=int(species_id)).first() if species_id.isdigit() else None
+    if species is None:
+        return Response({"message": "Choose a fish species."}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(expected_unsold(request.user, species, request.query_params.get("condition", "")))
 
 
 # ============================================================

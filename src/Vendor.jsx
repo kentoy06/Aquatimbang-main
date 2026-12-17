@@ -23,6 +23,7 @@ import { isNonFish } from "./api/nonFish.js";
 import { fullName, useMyProfile } from "./api/account.js";
 import AccountProfile, { ProfileProgress } from "./components/AccountProfile.jsx";
 import ProfitHelper from "./components/ProfitHelper.jsx";
+import LeftoverLog from "./components/LeftoverLog.jsx";
 import { ScanFishButton } from "./components/ScanFish.jsx";
 import { FISH_SCANNER } from "./features.js";
 import { buildXlsx } from "./api/reportExport.js";
@@ -1188,6 +1189,9 @@ function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = []
   const t = useT();
   const [speciesId, setSpeciesId] = useState("");
   const [weight, setWeight] = useState("");
+  // Goes up when an end-of-day record is saved, so the Profit Helper
+  // re-computes the expected unsold %.
+  const [leftoverVersion, setLeftoverVersion] = useState(0);
   // Calculations saved in the database (WeightEntries, Table 20).
   const [history, setHistory] = useState([]);
   const [historyError, setHistoryError] = useState("");
@@ -1341,7 +1345,12 @@ function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = []
         municipality={municipality}
         lguPrice={unit}
         onSuggestPrice={onSuggestPrice}
+        leftoverVersion={leftoverVersion}
       />
+      {selectedSpecies && (
+        <LeftoverLog t={t} speciesId={selectedSpecies} speciesName={speciesName} notify={notify}
+          onSaved={() => setLeftoverVersion((v) => v + 1)} />
+      )}
     </>
   );
 }

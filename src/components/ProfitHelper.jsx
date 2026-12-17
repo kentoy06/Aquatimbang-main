@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "../api/config.js";
+import { CONDITIONS } from "./fishConditions.js";
 
 const peso = (n) =>
   n === null || n === undefined || !Number.isFinite(n)
@@ -91,6 +92,26 @@ function rateMarkup(markup, { fair, high } = DEFAULT_MARKUP) {
   return "too_high";
 }
 
+
+function useExpectedUnsold(speciesId, condition, version) {
+  const fallback = CONDITIONS.find((c) => c.key === condition)?.fallback ?? 5;
+  const [state, setState] = useState({ key: "", data: null });
+  const key = speciesId ? `${speciesId}-${condition}-${version}` : "";
+  useEffect(() => {
+    if (!key) return undefined;
+    let cancelled = false;
+    const params = new URLSearchParams({ species: speciesId, condition });
+    fetch(`${API_BASE_URL}/spoilage-rate/?${params}`, { headers: { Authorization: `Token ${localStorage.getItem("authToken")}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (!cancelled) setState({ key, data: d && Number.isFinite(Number(d.percent)) ? d : null }); })
+      .catch(() => { if (!cancelled) setState({ key, data: null }); });
+    return () => { cancelled = true; };
+  }, [key, speciesId, condition]);
+  const data = state.key === key ? state.data : null;
+  return data ? { percent: Number(data.percent), source: data.source, records: data.records, days: data.days }
+    : { percent: fallback, source: "default", records: 0, days: 60 };
+}
+
 function useMarkupLimits() {
   const [limits, setLimits] = useState(DEFAULT_MARKUP);
   useEffect(() => {
@@ -109,6 +130,7 @@ function useMarkupLimits() {
 }
 
 const pct = (n) => `${Number(n.toFixed(1))}%`;
+const kgs = (n) => Number(n.toFixed(2));
 
 function useOutlook(speciesId, municipalityId, enabled) {
   const [state, setState] = useState({ key: "", loading: false, data: null, error: "" });
@@ -139,12 +161,15 @@ function useOutlook(speciesId, municipalityId, enabled) {
  * they paid at the fish port, and it suggests a selling price within the LGU
  * price, shows the expected profit, and gives a buying tip from the forecast.
  */
-export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice, onSuggestPrice }) {
+export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice, onSuggestPrice, leftoverVersion = 0 }) {
   const [boughtKg, setBoughtKg] = useState("");
   const [buyPerKg, setBuyPerKg] = useState("");
   const [costs, setCosts] = useState(NO_COSTS);
   const [otherNote, setOtherNote] = useState("");
-  const [unsoldPct, setUnsoldPct] = useState("");
+  const [condition, setCondition] = useState("fresh");
+  // NOTE: no longer typed by the vendor; computed from the condition and
+  // past end-of-day records (see useExpectedUnsold above).
+  const unsold = useExpectedUnsold(speciesId, condition, leftoverVersion);
   const [sellPerKg, setSellPerKg] = useState("");
 
   const limits = useMarkupLimits();
@@ -154,14 +179,13 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
     boughtKg: num(boughtKg),
     buyPerKg: num(buyPerKg),
     otherCosts: costsValid ? Object.values(costValues).reduce((a, b) => a + b, 0) : NaN,
-    unsoldPct: num(unsoldPct) ?? 0,
+    unsoldPct: unsold.percent,
     sellPerKg: num(sellPerKg) ?? lguPrice,
   };
   const errors = [];
   if (Number.isNaN(values.boughtKg) || values.boughtKg !== null && values.boughtKg <= 0) errors.push(t("Kilos bought must be more than zero."));
   if (Number.isNaN(values.buyPerKg) || values.buyPerKg !== null && values.buyPerKg <= 0) errors.push(t("Buying price must be more than zero."));
   if (!costsValid) errors.push(t("Costs can't be negative."));
-  if (Number.isNaN(values.unsoldPct) || values.unsoldPct < 0 || values.unsoldPct >= 100) errors.push(t("Unsold or spoiled must be from 0 to 99%."));
   if (Number.isNaN(values.sellPerKg) || values.sellPerKg !== null && values.sellPerKg !== undefined && values.sellPerKg <= 0) errors.push(t("Selling price must be more than zero."));
 
   const ready = errors.length === 0 && values.boughtKg > 0 && values.buyPerKg > 0 && values.sellPerKg > 0;
@@ -210,7 +234,7 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
     onSuggestPrice({ speciesId, price: Number(result.fairPrice.toFixed(2)), comment });
   };
 
-  const clear = () => { setBoughtKg(""); setBuyPerKg(""); setCosts(NO_COSTS); setOtherNote(""); setUnsoldPct(""); setSellPerKg(""); };
+  const clear = () => { setBoughtKg(""); setBuyPerKg(""); setCosts(NO_COSTS); setOtherNote(""); setCondition("fresh"); setSellPerKg(""); };
 
   return (
     <div className="config-card profit-helper">
@@ -244,8 +268,19 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                 )}
               </div>
             </fieldset>
-            <div className="form-group"><label htmlFor="ph-unsold">{t("Expected unsold or spoiled")}</label>
-              <div className="input-with-unit"><input id="ph-unsold" type="number" inputMode="decimal" min="0" max="99" step="1" placeholder="0" value={unsoldPct} onChange={(e) => setUnsoldPct(e.target.value)} /><span>%</span></div>
+            <div className="form-group profit-wide"><label htmlFor="ph-condition">{t("Condition of the fish when bought")}</label>
+              <select id="ph-condition" value={condition} onChange={(e) => setCondition(e.target.value)}>
+                {CONDITIONS.map((c) => <option key={c.key} value={c.key}>{t(c.label)}</option>)}
+              </select>
+              <div className="unsold-result" aria-live="polite">
+                <span>{t("Expected unsold or spoiled")}</span>
+                <strong>{pct(unsold.percent)}</strong>
+                <small>
+                  {unsold.source === "own" && t("From your last {n} end-of-day records of this fish in this condition (last {days} days).", { n: unsold.records, days: unsold.days })}
+                  {unsold.source === "all_vendors" && t("Average of {n} end-of-day records from all vendors for this fish in this condition (last {days} days).", { n: unsold.records, days: unsold.days })}
+                  {unsold.source === "default" && t("Starting value for fish in this condition, set by the Administrator. It learns from end-of-day records below.")}
+                </small>
+              </div>
             </div>
             <div className="form-group profit-wide"><label htmlFor="ph-sell">{t("Your selling price per kg")}</label>
               <div className="input-with-unit"><input id="ph-sell" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder={lguPrice ? lguPrice.toFixed(2) : "0.00"} value={sellPerKg} onChange={(e) => setSellPerKg(e.target.value)} /><span>₱/kg</span></div>
@@ -268,9 +303,12 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                 <span>{losing ? t("EXPECTED LOSS") : t("EXPECTED PROFIT")}</span>
                 <strong>{peso(Math.abs(result.profit))}</strong>
                 <small>
-                  {t("{kg} kg sold at {price}/kg", { kg: Number(result.sellableKg.toFixed(2)), price: peso(values.sellPerKg) })}
+                  {t("{kg} kg sold at {price}/kg", { kg: kgs(result.sellableKg), price: peso(values.sellPerKg) })}
                   {result.margin !== null && ` · ${t("margin")} ${result.margin.toFixed(1)}%`}
                 </small>
+                {/* NOTE: the formulas are shown with the vendor's own numbers so
+                    every result can be checked by hand (transparency). */}
+                <small className="formula">= {t("{sales} expected sales − {cost} total cost", { sales: peso(result.revenue), cost: peso(result.totalCost) })}</small>
               </div>
 
               {rating && (
@@ -278,6 +316,7 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                   <div>
                     <span>{t("Your markup")}</span>
                     <strong>{pct(result.markup)}</strong>
+                    <small className="formula">({peso(values.sellPerKg)} − {peso(result.breakEven)}) ÷ {peso(result.breakEven)} × 100</small>
                   </div>
                   <p>
                     <b>
@@ -295,11 +334,29 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
               )}
 
               <div className="profit-stats">
-                <div><span>{t("Total cost")}</span><strong>{peso(result.totalCost)}</strong></div>
-                <div><span>{t("Expected sales")}</span><strong>{peso(result.revenue)}</strong></div>
-                <div><span>{t("Your cost per kg")}</span><strong>{peso(result.breakEven)}<small>/kg</small></strong></div>
-                <div><span>{t("Profit per kg")}</span><strong>{peso(result.profitPerKg)}</strong></div>
+                <div><span>{t("Total cost")}</span><strong>{peso(result.totalCost)}</strong>
+                  <small className="formula">= {t("{kg} kg × {price} fish + {other} other costs", { kg: kgs(values.boughtKg), price: peso(values.buyPerKg), other: peso(values.otherCosts) })}</small></div>
+                <div><span>{t("Expected sales")}</span><strong>{peso(result.revenue)}</strong>
+                  <small className="formula">= {t("{kg} kg you can sell × {price}", { kg: kgs(result.sellableKg), price: peso(values.sellPerKg) })}</small></div>
+                <div><span>{t("Your cost per kg")}</span><strong>{peso(result.breakEven)}<small>/kg</small></strong>
+                  <small className="formula">= {t("{cost} total cost ÷ {kg} kg you can sell", { cost: peso(result.totalCost), kg: kgs(result.sellableKg) })}</small></div>
+                <div><span>{t("Profit per kg")}</span><strong>{peso(result.profitPerKg)}</strong>
+                  <small className="formula">= {t("{price} selling price − {cost} cost per kg", { price: peso(values.sellPerKg), cost: peso(result.breakEven) })}</small></div>
               </div>
+
+              <details className="profit-breakdown profit-formulas">
+                <summary>📐 {t("How these numbers are calculated")}</summary>
+                <ul>
+                  <li><span><b>{t("Kilos you can sell")}</b> = {t("kilos bought − expected unsold or spoiled")}: {kgs(values.boughtKg)} kg − {pct(values.unsoldPct)} = {kgs(result.sellableKg)} kg</span></li>
+                  <li><span><b>{t("Total cost")}</b> = {t("kilos bought × buying price + all other costs")}</span></li>
+                  <li><span><b>{t("Expected sales")}</b> = {t("kilos you can sell × selling price")}</span></li>
+                  <li><span><b>{t("Expected profit")}</b> = {t("expected sales − total cost")}</span></li>
+                  <li><span><b>{t("Your cost per kg")}</b> = {t("total cost ÷ kilos you can sell (selling below this is a loss)")}</span></li>
+                  <li><span><b>{t("Markup")}</b> = {t("(selling price − cost per kg) ÷ cost per kg × 100")}</span></li>
+                  <li><span><b>{t("Margin")}</b> = {t("profit ÷ sales × 100 (a 20% markup is a 16.7% margin)")}</span></li>
+                  <li><span><b>{t("Suggested selling price")}</b> = {t("cost per kg × (1 + fair markup), no higher than the LGU price")}</span></li>
+                </ul>
+              </details>
 
               <details className="profit-breakdown">
                 <summary>{t("Where your money goes")}</summary>

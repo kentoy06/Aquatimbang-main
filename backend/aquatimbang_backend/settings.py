@@ -265,3 +265,8 @@ MEDIA_URL = "/media/"
 # Uploaded photos and documents. Must be a folder that is kept between
 # restarts when the backend is hosted online.
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media")) 
+
+# NOTE: Daily automatic external factors (api/auto_factors.py) start on the
+# first login of the day. They are turned off while the automated tests run.
+import sys  # noqa: E402
+AUTO_FACTORS_ON_LOGIN = "test" not in sys.argv[1:2]

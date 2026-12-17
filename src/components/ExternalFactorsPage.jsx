@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { askConfirm } from "./ConfirmDialog.jsx";
-import { deleteExternalFactor, listExternalFactors, saveExternalFactor } from "../api/forecast.js";
+import { autoUpdateExternalFactors, deleteExternalFactor, listExternalFactors, saveExternalFactor } from "../api/forecast.js";
 import ClosedSeasonsSection from "./ClosedSeasonsSection.jsx";
 import PagedTable from "./PagedTable.jsx";
 
@@ -19,6 +19,7 @@ function ExternalFactorsPage({ notify }) {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,6 +76,23 @@ function ExternalFactorsPage({ notify }) {
     }
   };
 
+  // NOTE: "Update now" asks the server to fill in holidays (calculated),
+  // weather (Open-Meteo) and fuel (latest price carried forward) for the last
+  // 30 days and the next 7. Days saved by staff are never changed.
+  const updateNow = async () => {
+    setUpdating(true);
+    try {
+      const r = await autoUpdateExternalFactors();
+      const weatherNote = r.weather === "ok" ? "" : ` Weather could not be fetched (${r.weather}), so no new days were added.`;
+      notify(`${r.created} days added, ${r.updated} updated, ${r.kept_manual} kept as entered by staff.${weatherNote}`);
+      setReloadKey((k) => k + 1);
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
   // The forecast only uses factors logged on at least half of the days.
   const recentDays = new Set(
     Array.from({ length: 30 }, (_, i) => {
@@ -89,13 +107,22 @@ function ExternalFactorsPage({ notify }) {
     <>
       <div className="page-title">
         <div><h2>External Factors</h2><p>Log fuel prices, weather, holidays and closed fishing seasons used by the forecast and price explanations.</p></div>
+        <button className="primary-btn" onClick={updateNow} disabled={updating}>{updating ? "Updating…" : "⟳ Update now"}</button>
+      </div>
+
+      <div className="info-box" style={{ marginBottom: 16 }}>
+        <strong>Filled in automatically every day:</strong> holidays are calculated (fixed holidays, Holy Week, National
+        Heroes Day), weather comes from the Open-Meteo weather service, and the latest fuel price you entered is carried
+        forward. Rows marked <span className="badge auto">Auto</span> were filled in by the system. You only need to
+        enter <b>new fuel prices</b>, <b>local fiestas</b> and holidays set by proclamation. Editing a row makes it yours,
+        and the system will not change it again.
       </div>
 
       <details className="factor-guide" open={factors.length < 7}>
         <summary>What are external factors, and why log them?</summary>
         <p className="factor-guide-lead">
           Fish prices don't only depend on the vendors. Conditions outside the market change how much fish is caught and
-          how many people buy it. Logging them every day lets AquaTimbang learn their effect on prices.
+          how many people buy it. Recording them every day lets AquaTimbang learn their effect on prices.
         </p>
         <div className="factor-guide-grid">
           <div><span aria-hidden="true">⛽</span><strong>Fuel price</strong><p>Today's diesel price per liter. Fuel is a big cost of every fishing trip, so higher diesel usually means higher fish prices.</p></div>
@@ -165,7 +192,7 @@ function ExternalFactorsPage({ notify }) {
                   <tr><td colSpan="5" className="empty-row">No external factors logged yet.</td></tr>
                 ) : factors.slice(0, 60).map((f) => (
                   <tr key={f.id}>
-                    <td>{f.date}</td>
+                    <td>{f.date} {f.auto_filled && <span className="badge auto" title={f.notes}>Auto</span>}</td>
                     <td><strong>{peso(f.fuel_price)}</strong></td>
                     <td>{f.weather_display}</td>
                     <td>{f.is_holiday ? <span className="badge pending" title={f.notes}>Yes</span> : <span className="badge inactive">No</span>}</td>

@@ -3156,6 +3156,55 @@ function SystemConfiguration({ notify }) {
   const [savingMarkup, setSavingMarkup] = useState(false);
   const markupChanged = markup && saved && MARKUP_KEYS.some((k) => String(markup[k] ?? "") !== String(saved[k] ?? ""));
 
+  // Starting expected unsold % per fish condition (Profit Helper). NOTE: used
+  // only until there are enough end-of-day records (backend/api/spoilage.py).
+  const SPOIL_KEYS = ["spoilage_very_fresh_percent", "spoilage_fresh_percent", "spoilage_fair_percent", "spoilage_poor_percent", "spoilage_basis"];
+  const [spoil, setSpoil] = useState(null);
+  const [savingSpoil, setSavingSpoil] = useState(false);
+  const spoilChanged = spoil && saved && SPOIL_KEYS.some((k) => String(spoil[k] ?? "") !== String(saved[k] ?? ""));
+  const saveSpoil = async () => {
+    setSavingSpoil(true);
+    setErrors({});
+    try {
+      const data = await sendJson("/system-settings/", "PATCH", Object.fromEntries(SPOIL_KEYS.map((k) => [k, k === "spoilage_basis" ? spoil[k] : Number(spoil[k])])));
+      setSaved(data);
+      setSpoil(Object.fromEntries(SPOIL_KEYS.map((k) => [k, data[k] ?? ""])));
+      notify("Saved. The Profit Helper uses these until vendors have enough end-of-day records.");
+    } catch (error) {
+      setErrors(error.fields || {});
+      if (!error.fields || !Object.keys(error.fields).length) notify(error.message);
+    } finally {
+      setSavingSpoil(false);
+    }
+  };
+
+  // NOTE: Automatic external factors (backend/api/auto_factors.py): the
+  // place whose weather is fetched each day, and an on/off switch.
+  const WX_KEYS = ["auto_factors_enabled", "weather_place", "weather_latitude", "weather_longitude"];
+  const [wx, setWx] = useState(null);
+  const [savingWx, setSavingWx] = useState(false);
+  const wxChanged = wx && saved && WX_KEYS.some((k) => String(wx[k] ?? "") !== String(saved[k] ?? ""));
+  const saveWx = async () => {
+    setSavingWx(true);
+    setErrors({});
+    try {
+      const data = await sendJson("/system-settings/", "PATCH", {
+        auto_factors_enabled: wx.auto_factors_enabled,
+        weather_place: wx.weather_place,
+        weather_latitude: Number(wx.weather_latitude),
+        weather_longitude: Number(wx.weather_longitude),
+      });
+      setSaved(data);
+      setWx(Object.fromEntries(WX_KEYS.map((k) => [k, data[k] ?? ""])));
+      notify("Saved. The next daily update uses these settings.");
+    } catch (error) {
+      setErrors(error.fields || {});
+      if (!error.fields || !Object.keys(error.fields).length) notify(error.message);
+    } finally {
+      setSavingWx(false);
+    }
+  };
+
   const saveMarkup = async () => {
     setSavingMarkup(true);
     setErrors({});
@@ -3224,6 +3273,8 @@ function SystemConfiguration({ notify }) {
         setFreshDays(String(data.landing_fresh_days ?? 15));
         setAuto(Object.fromEntries(AUTO_KEYS.map((k) => [k, data[k]])));
         setMarkup(Object.fromEntries(MARKUP_KEYS.map((k) => [k, data[k] ?? ""])));
+        setSpoil(Object.fromEntries(SPOIL_KEYS.map((k) => [k, data[k] ?? ""])));
+        setWx(Object.fromEntries(WX_KEYS.map((k) => [k, data[k] ?? ""])));
       })
       .catch((error) => { if (!cancelled) setLoadError(error.message); });
     return () => { cancelled = true; };
@@ -3432,6 +3483,95 @@ function SystemConfiguration({ notify }) {
               <button className="primary-btn full-btn" style={{ marginTop: 14 }} onClick={saveMarkup}
                 disabled={savingMarkup || !markupChanged || !(Number(markup.fair_markup_percent) > 0) || !(Number(markup.high_markup_percent) > 0)}>
                 {savingMarkup ? "Saving…" : "Save"}
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="config-card">
+          <div className="config-header">
+            <div className="config-icon orange">🐟</div>
+            <div>
+              <h3>Expected Unsold by Fish Condition</h3>
+              <p>Starting % of fish left unsold or spoiled, used by the vendors' Profit Helper until there are enough end-of-day records</p>
+            </div>
+          </div>
+          {spoil && (
+            <>
+              <div className="form-row">
+                {[["spoilage_very_fresh_percent", "Very fresh"], ["spoilage_fresh_percent", "Fresh"], ["spoilage_fair_percent", "Fair"], ["spoilage_poor_percent", "Poor"]].map(([key, label]) => (
+                  <div className="form-group" key={key}>
+                    <label htmlFor={`cfg-${key}`}>{label}</label>
+                    <div className="input-with-unit input-with-unit-after">
+                      <input id={`cfg-${key}`} type="number" min="0" max="90" step="0.5" value={spoil[key]}
+                        onChange={(e) => setSpoil((v) => ({ ...v, [key]: e.target.value }))} />
+                      <span>%</span>
+                    </div>
+                    {errors[key] && <small className="field-error">{errors[key]}</small>}
+                  </div>
+                ))}
+              </div>
+              <div className="form-group">
+                <label htmlFor="cfg-spoilage-basis">Basis of these numbers</label>
+                <input id="cfg-spoilage-basis" type="text" maxLength={300} value={spoil.spoilage_basis}
+                  placeholder="e.g. Survey of 25 vendors, Carbon Market, January 2027"
+                  onChange={(e) => setSpoil((v) => ({ ...v, spoilage_basis: e.target.value }))} />
+              </div>
+              {!String(saved?.spoilage_basis || "").trim() && (
+                <div className="warn-box">Default values. Replace them with your survey results and write the basis above.</div>
+              )}
+              <div className="info-box">
+                Once a vendor has <b>3</b> end-of-day records for a fish and condition (last 60 days), their own leftover rate is
+                used; otherwise the average of all vendors' records (<b>5</b> or more); otherwise these starting values.
+                Rate = kilos left ÷ kilos bought × 100.
+              </div>
+              <button className="primary-btn full-btn" style={{ marginTop: 14 }} onClick={saveSpoil} disabled={savingSpoil || !spoilChanged}>
+                {savingSpoil ? "Saving…" : "Save"}
+              </button>
+            </>
+          )}
+        </div>
+
+        <div className="config-card">
+          <div className="config-header">
+            <div className="config-icon orange">☁</div>
+            <div>
+              <h3>Automatic External Factors</h3>
+              <p>Holidays, weather and fuel price filled in once a day for the forecast</p>
+            </div>
+          </div>
+          {wx && (
+            <>
+              <div className="toggle-row">
+                <div><strong>Fill in every day</strong><p>Days saved by LGU Officers are never changed.</p></div>
+                <label className="switch"><input type="checkbox" checked={!!wx.auto_factors_enabled}
+                  onChange={(e) => setWx((v) => ({ ...v, auto_factors_enabled: e.target.checked }))} /><span className="slider"></span></label>
+              </div>
+              <div className="form-group">
+                <label htmlFor="cfg-weather-place">Weather place</label>
+                <input id="cfg-weather-place" type="text" maxLength={100} value={wx.weather_place}
+                  onChange={(e) => setWx((v) => ({ ...v, weather_place: e.target.value }))} />
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label htmlFor="cfg-weather-lat">Latitude</label>
+                  <input id="cfg-weather-lat" type="number" step="0.0001" value={wx.weather_latitude}
+                    onChange={(e) => setWx((v) => ({ ...v, weather_latitude: e.target.value }))} />
+                  {errors.weather_latitude && <small className="field-error">{errors.weather_latitude}</small>}
+                </div>
+                <div className="form-group">
+                  <label htmlFor="cfg-weather-lon">Longitude</label>
+                  <input id="cfg-weather-lon" type="number" step="0.0001" value={wx.weather_longitude}
+                    onChange={(e) => setWx((v) => ({ ...v, weather_longitude: e.target.value }))} />
+                  {errors.weather_longitude && <small className="field-error">{errors.weather_longitude}</small>}
+                </div>
+              </div>
+              <div className="info-box">
+                Last update: <b>{saved?.auto_factors_last_run ? new Date(saved.auto_factors_last_run).toLocaleString("en-PH") : "not yet"}</b>
+                {saved?.auto_factors_last_result && <><br />{saved.auto_factors_last_result}</>}
+              </div>
+              <button className="primary-btn full-btn" style={{ marginTop: 14 }} onClick={saveWx} disabled={savingWx || !wxChanged}>
+                {savingWx ? "Saving…" : "Save"}
               </button>
             </>
           )}

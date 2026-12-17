@@ -41,6 +41,12 @@ export async function saveExternalFactor(factor) {
   }));
 }
 
+// NOTE: POST /external-factors/auto-update/ fills in holidays, weather and
+// fuel price right away (it also runs on its own once a day).
+export async function autoUpdateExternalFactors() {
+  return readJson(await fetch(apiUrl("/external-factors/auto-update/"), { method: "POST", headers: authHeaders() }));
+}
+
 export async function deleteExternalFactor(id) {
   const response = await fetch(apiUrl(`/external-factors/${id}/`), { method: "DELETE", headers: authHeaders() });
   if (!response.ok) await readJson(response);
