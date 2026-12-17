@@ -91,6 +91,7 @@ function App() {
       confirmLabel: tr("Log out"),
       cancelLabel: tr("Stay logged in"),
       danger: false,
+      icon: "logout",
     });
     if (!confirmed) return;
     // End the session on the server and forget the saved login.

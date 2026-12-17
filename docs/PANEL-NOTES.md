@@ -16,6 +16,9 @@ The three goals every part supports:
 
 ---
 
+> To find each feature in the system (which account and side menu button), see
+> `docs/WHERE-TO-FIND.md`.
+
 ## 1. Price forecast (SARIMAX)
 
 **File:** `backend/api/forecasting.py`
