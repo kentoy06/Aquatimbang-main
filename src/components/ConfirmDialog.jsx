@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import Icon from "./Icon.jsx";
 
 // The mounted <ConfirmHost /> registers itself here.
 let show = null;
@@ -32,6 +33,7 @@ export function askConfirm(message, options = {}) {
       confirmLabel: options.confirmLabel || guessed.confirmLabel,
       cancelLabel: options.cancelLabel || "Cancel",
       danger: options.danger ?? guessed.danger,
+      icon: options.icon,
       resolve,
     });
   });
@@ -96,7 +98,12 @@ export function ConfirmHost() {
   return (
     <div className="confirm-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) answer(false); }}>
       <div className={`confirm-box${request.danger ? " danger" : ""}${request.input ? " with-input" : ""}`} role={request.input ? "dialog" : "alertdialog"} aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
-        <div className="confirm-icon" aria-hidden="true">{request.input ? (request.input.numeric ? "₱" : "✎") : request.danger ? "!" : "?"}</div>
+        {/* NOTE: the same line icons on a gradient tile as the side menu, so
+            the pop-up matches the rest of the system. A caller can pass its
+            own icon name (e.g. "logout"); otherwise it is picked from the type. */}
+        <div className="confirm-icon" aria-hidden="true">
+          <Icon name={request.icon || (request.input ? (request.input.numeric ? "peso" : "pencil") : request.danger ? "alert" : "help")} size={26} />
+        </div>
         <h3 id="confirm-title">{request.title}</h3>
         <div id="confirm-message" className="confirm-message">
           <p>{question}</p>
