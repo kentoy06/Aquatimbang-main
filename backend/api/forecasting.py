@@ -36,6 +36,9 @@ External Factors page, built in factor_frame() and build_regressors():
     A factor is used only if it was logged on at least half of the
     training days (MIN_FACTOR_COVERAGE) and actually changed during them.
     Otherwise the model uses the price history alone.
+    NOTE: holidays, weather and fuel are now filled in once a day by
+    auto_factors.py (30 days back, 7 days ahead), so the factors reach that
+    coverage without the LGU logging every day.
 
 The model, SARIMAX(p,d,q)(P,D,Q,7):
     S  = Seasonal: a weekly pattern (s = 7 days), e.g. Saturdays higher.

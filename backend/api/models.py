@@ -993,6 +993,11 @@ class ExternalFactor(models.Model):
 
     notes = models.CharField(max_length=200, blank=True)
 
+    # True when the system filled this day in by itself (api/auto_factors.py:
+    # weather, holidays, fuel carried forward). A day an LGU Officer or
+    # Administrator saved by hand is never overwritten by the system.
+    auto_filled = models.BooleanField(default=False)
+
     recorded_by = models.ForeignKey(
         "auth.User",
         on_delete=models.SET_NULL,
@@ -1278,6 +1283,15 @@ class SystemSetting(models.Model):
     spoilage_fair_percent = models.DecimalField(max_digits=5, decimal_places=2, default=15)
     spoilage_poor_percent = models.DecimalField(max_digits=5, decimal_places=2, default=30)
     spoilage_basis = models.CharField(max_length=300, blank=True, default="")
+    # Automatic external factors (api/auto_factors.py): once a day the system
+    # fills in holidays and weather (for the place below) and carries the
+    # last fuel price forward, so the LGU doesn't have to log them daily.
+    auto_factors_enabled = models.BooleanField(default=True)
+    weather_place = models.CharField(max_length=100, default="Cebu City")
+    weather_latitude = models.DecimalField(max_digits=8, decimal_places=4, default=10.3157)
+    weather_longitude = models.DecimalField(max_digits=8, decimal_places=4, default=123.8854)
+    auto_factors_last_run = models.DateTimeField(null=True, blank=True)
+    auto_factors_last_result = models.CharField(max_length=300, blank=True, default="")
 
     updated_by = models.ForeignKey(
         "auth.User",

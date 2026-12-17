@@ -465,6 +465,12 @@ td strong {
   color: #737b87;
 }
 
+/* NOTE: marks external factor days filled in by the system. */
+.badge.auto {
+  background: #e6f0ff;
+  color: #2563c9;
+}
+
 /* =========================
    ACTIVITY
 ========================= */

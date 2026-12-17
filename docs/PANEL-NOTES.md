@@ -99,7 +99,7 @@ straight trend line is shown: price = a + b × day.
 | Value | Formula |
 |---|---|
 | Total cost | kilos bought × buying price + ice + transport + stall rent / market fee + helper + plastic bags + electricity / water + other |
-| Kilos you can sell | kilos bought × (1 − expected unsold or spoiled %) |
+| Kilos you can sell | kilos bought − expected unsold or spoiled % (see 3a) |
 | **Cost per kg** (break-even) | total cost ÷ kilos you can sell |
 | **Markup %** | (selling price − cost per kg) ÷ cost per kg × 100 |
 | Margin % | profit ÷ sales × 100 |
@@ -118,8 +118,8 @@ Fair Markup Limits*):
 
 **Markup vs margin:** a 20% markup on cost equals a 16.7% margin on sales.
 
-**Worked example:** 20 kg at ₱180, ice ₱100, transport ₱120, stall ₱80, 5%
-unsold → total ₱3,900 ÷ 19 kg = **₱205.26/kg** → +20% = ₱246.32 → LGU price
+**Worked example:** 20 kg at ₱180, ice ₱100, transport ₱120, stall ₱80, fresh fish (5%
+unsold) → total ₱3,900 ÷ 19 kg = **₱205.26/kg** → +20% = ₱246.32 → LGU price
 ₱240 → suggested selling price **₱240.00** (markup 16.9%, Fair).
 
 **Basis of the 20% / 30%:** default values until the team's vendor survey. The
@@ -128,10 +128,42 @@ and vendors see it under the calculator. Legal context: the Price Act (RA 7581,
 amended by RA 10623) lists fish as a basic necessity and prohibits prices
 "grossly in excess of true worth"; it sets no fixed markup for fresh fish.
 
+**Formulas shown to vendors:** under every result the calculator shows the
+formula with the vendor's own numbers, e.g. "= 20 kg × ₱180.00 fish + ₱300.00
+other costs", plus a "📐 How these numbers are calculated" list. Vendors can
+check every peso themselves (transparency), in English, Filipino and Cebuano.
+
 **"Use ₱… as my suggested price":** opens *Submit Suggested Price* with the
 cost-based price and a short cost breakdown filled in. The vendor picks a
 reason and submits, so the suggestion is backed by real costs (fair pricing +
 transparency).
+
+### 3a. Expected unsold or spoiled % (no more guessing)
+
+**Files:** `backend/api/spoilage.py`, `src/components/LeftoverLog.jsx`
+
+The vendor no longer types a guess. They choose the **condition of the fish when
+bought** and the system works out the %:
+
+    expected unsold % = total kilos left ÷ total kilos bought × 100
+
+over the end-of-day records of the **last 60 days** for the same fish and
+condition. Which records are used:
+
+| Records available | % used |
+|---|---|
+| The vendor has 3 or more of their own | Their own rate ("from your N records") |
+| Otherwise, 5 or more from all vendors | All vendors' average |
+| Otherwise | Starting value set by the Administrator |
+
+**Starting values** (System Configuration → Expected Unsold by Fish Condition):
+very fresh 3%, fresh 5%, fair 15%, poor 30%, with a "basis" text to fill in
+after the team's vendor survey.
+
+**End-of-day record:** at closing the vendor enters kilos bought today, kilos
+left unsold or spoiled, and the condition. Rules: kilos left can't be more than
+kilos bought, the date must be within the last 30 days. Each record makes the %
+more accurate for that vendor (the system learns from real data, not guesses).
 
 ---
 
@@ -174,3 +206,48 @@ and `src/components/FishProfileModal.jsx`
 | Clearing old notifications | Removed automatically after a set number of days | Vendor dashboard |
 | Suggested selling price for vendors | Computed from their own costs | `ProfitHelper.jsx` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
+| Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
+| **External factors (holiday, weather, fuel)** | Filled in once a day (section 7) | `auto_factors.py` |
+
+---
+
+## 7. Automatic external factors (independent variables of SARIMAX)
+
+**File:** `backend/api/auto_factors.py`
+
+The forecast's independent variables used to need an LGU Officer to log them
+every day, and a factor is only used when logged on at least half of the days.
+Now, once a day (on the first login of the day), the system fills in every day
+from **30 days ago to 7 days ahead**:
+
+| Factor | How it is filled in | Source |
+|---|---|---|
+| `holiday` | Calculated: fixed-date holidays, Holy Week (from the date of Easter), National Heroes Day (last Monday of August) | Calendar rules, no internet |
+| `rainy` / `stormy` | Daily weather turned into a category (rules below); the next 7 days use the forecast | Open-Meteo (free, no key) for the place set by the Administrator |
+| `fuel_price` | The latest diesel price entered by the LGU is copied forward | LGU entry (no free official source) |
+
+**Weather rules** (function `classify_weather`):
+
+| Category | Rule |
+|---|---|
+| Stormy | strongest wind ≥ 62 km/h (PAGASA tropical storm strength), or a thunderstorm with ≥ 30 mm rain |
+| Rainy | ≥ 5 mm rain, or a rain/shower weather code |
+| Cloudy | cloudy, overcast, fog or drizzle |
+| Sunny | otherwise |
+
+**Keeping the data trustworthy:**
+- Days saved by an LGU Officer or Administrator are **never** changed. Editing
+  an automatic day (marked **Auto**) makes it a staff entry.
+- If the weather can't be fetched (no internet), no new days are made, so no
+  made-up weather enters the forecast. The reason shows in System
+  Configuration → Automatic External Factors ("Last update").
+- Every automatic day says in its notes what was filled in and from where.
+
+**Still entered by the LGU:** new fuel prices, local fiestas (e.g. Sinulog) and
+holidays set by yearly proclamation (e.g. Eid, Chinese New Year).
+
+**Run it now:** "⟳ Update now" on the External Factors page, or
+`python manage.py update_external_factors`.
+
+**Goal:** more complete data for the forecast → better market information.
+The 7-day weather forecast lets the price forecast know when a storm is coming.

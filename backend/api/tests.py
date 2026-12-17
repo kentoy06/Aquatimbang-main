@@ -3296,3 +3296,107 @@ class SpoilageTests(TestCase):
         self.assertEqual(ok.status_code, 200)
         self.assertEqual(SystemSetting.load().spoilage_basis, "Survey")
         self.assertEqual(self.rate(self.vendors[0])["percent"], 7.0)
+
+
+class AutoExternalFactorTests(TestCase):
+    """Automatic holidays, weather and fuel price (api/auto_factors.py)."""
+
+    TODAY = datetime.date(2026, 4, 2)  # Maundy Thursday 2026
+
+    def setUp(self):
+        cache.clear()
+        self.cebu = Municipality.objects.get_or_create(name="Cebu City", province="Cebu")[0]
+
+    def weather(self, code=1, rain=0.0, wind=10.0, skip=()):
+        """Fake Open-Meteo reply for every day in range (no internet)."""
+        def fetch(lat, lon):
+            start = self.TODAY - datetime.timedelta(days=30)
+            return {
+                start + datetime.timedelta(days=i): (code, rain, wind)
+                for i in range(38)
+                if start + datetime.timedelta(days=i) not in skip
+            }
+        return fetch
+
+    def test_easter_and_holidays(self):
+        from .auto_factors import easter_sunday, ph_holidays
+        self.assertEqual(easter_sunday(2026), datetime.date(2026, 4, 5))
+        self.assertEqual(easter_sunday(2027), datetime.date(2027, 3, 28))
+        days = ph_holidays(2026)
+        self.assertEqual(days[datetime.date(2026, 4, 3)], "Good Friday")
+        self.assertEqual(days[datetime.date(2026, 8, 31)], "National Heroes Day")
+        self.assertIn(datetime.date(2026, 12, 25), days)
+
+    def test_classify_weather(self):
+        from .auto_factors import classify_weather
+        self.assertEqual(classify_weather(1, 0, 70), "stormy")
+        self.assertEqual(classify_weather(95, 40, 20), "stormy")
+        self.assertEqual(classify_weather(95, 5, 20), "rainy")
+        self.assertEqual(classify_weather(3, 8, 10), "rainy")
+        self.assertEqual(classify_weather(61, 1, 10), "rainy")
+        self.assertEqual(classify_weather(3, 0, 10), "cloudy")
+        self.assertEqual(classify_weather(0, 0, 10), "sunny")
+
+    def test_fills_days_keeps_manual_and_carries_fuel(self):
+        from .auto_factors import update_external_factors
+        manual_day = self.TODAY - datetime.timedelta(days=10)
+        ExternalFactor.objects.create(date=manual_day, fuel_price=Decimal("61.50"), weather="sunny")
+        result = update_external_factors(today=self.TODAY, fetch=self.weather(code=63, rain=12))
+        self.assertEqual(result["weather"], "ok")
+        self.assertEqual(result["kept_manual"], 1)
+        self.assertEqual(result["created"], 37)
+        manual = ExternalFactor.objects.get(date=manual_day)
+        self.assertFalse(manual.auto_filled)
+        self.assertEqual(manual.weather, "sunny")
+        holiday = ExternalFactor.objects.get(date=self.TODAY)
+        self.assertTrue(holiday.auto_filled)
+        self.assertTrue(holiday.is_holiday)
+        self.assertEqual(holiday.weather, "rainy")
+        self.assertEqual(holiday.fuel_price, Decimal("61.50"))
+        before = ExternalFactor.objects.get(date=manual_day - datetime.timedelta(days=1))
+        self.assertIsNone(before.fuel_price)
+        # Running again changes nothing; a new forecast updates auto days only.
+        again = update_external_factors(today=self.TODAY, fetch=self.weather(code=63, rain=12))
+        self.assertEqual((again["created"], again["updated"]), (0, 0))
+        stormy = update_external_factors(today=self.TODAY, fetch=self.weather(code=1, wind=80))
+        self.assertEqual(stormy["updated"], 37)
+        self.assertEqual(ExternalFactor.objects.get(date=manual_day).weather, "sunny")
+
+    def test_no_weather_means_no_new_days(self):
+        from .auto_factors import update_external_factors
+
+        def offline(lat, lon):
+            raise OSError("no internet")
+
+        result = update_external_factors(today=self.TODAY, fetch=offline)
+        self.assertEqual(result["created"], 0)
+        self.assertIn("unavailable", result["weather"])
+        self.assertEqual(ExternalFactor.objects.count(), 0)
+        self.assertIn("unavailable", SystemSetting.load().auto_factors_last_result)
+
+    def test_update_now_endpoint_permissions(self):
+        def user(name, role):
+            u = User.objects.create_user(name, f"{name}@example.com", "TestPass123!")
+            UserProfile.objects.create(user=u, role=Role.objects.get_or_create(name=role)[0],
+                                       municipality=self.cebu, account_status="approved", is_active=True)
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.get_or_create(user=u)[0].key}")
+            return client
+
+        with mock.patch("api.auto_factors.fetch_weather", side_effect=OSError("offline")):
+            self.assertEqual(user("vend", "Fish Vendor").post("/api/external-factors/auto-update/").status_code, 403)
+            response = user("lgu", "LGU Officer").post("/api/external-factors/auto-update/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("unavailable", response.data["weather"])
+
+    def test_editing_an_auto_day_takes_it_over(self):
+        day = ExternalFactor.objects.create(date=self.TODAY, weather="rainy", auto_filled=True)
+        u = User.objects.create_user("lgu2", "lgu2@example.com", "TestPass123!")
+        UserProfile.objects.create(user=u, role=Role.objects.get_or_create(name="LGU Officer")[0],
+                                   municipality=self.cebu, account_status="approved", is_active=True)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.get_or_create(user=u)[0].key}")
+        response = client.patch(f"/api/external-factors/{day.pk}/", {"weather": "sunny"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        day.refresh_from_db()
+        self.assertFalse(day.auto_filled)

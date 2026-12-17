@@ -1289,9 +1289,9 @@ class ExternalFactorSerializer(serializers.ModelSerializer):
         model = ExternalFactor
         fields = [
             "id", "date", "fuel_price", "weather", "weather_display",
-            "is_holiday", "notes", "recorded_by_name", "created_at", "updated_at",
+            "is_holiday", "notes", "auto_filled", "recorded_by_name", "created_at", "updated_at",
         ]
-        read_only_fields = ["id", "weather_display", "recorded_by_name", "created_at", "updated_at"]
+        read_only_fields = ["id", "weather_display", "auto_filled", "recorded_by_name", "created_at", "updated_at"]
 
     def validate_fuel_price(self, value):
         if value is not None and value <= 0:
@@ -1376,11 +1376,20 @@ class SystemSettingSerializer(serializers.ModelSerializer):
             "fair_markup_percent", "high_markup_percent", "markup_basis",
             "spoilage_very_fresh_percent", "spoilage_fresh_percent", "spoilage_fair_percent",
             "spoilage_poor_percent", "spoilage_basis",
+            "auto_factors_enabled", "weather_place", "weather_latitude", "weather_longitude",
+            "auto_factors_last_run", "auto_factors_last_result",
             "updated_by_name", "updated_at",
         ]
-        read_only_fields = ["updated_by_name", "updated_at"]
+        read_only_fields = ["updated_by_name", "updated_at", "auto_factors_last_run", "auto_factors_last_result"]
 
     def validate(self, attrs):
+        lat = attrs.get("weather_latitude")
+        lon = attrs.get("weather_longitude")
+        # The Philippines lies within about 4-22 N and 116-127 E.
+        if lat is not None and not 4 <= lat <= 22:
+            raise serializers.ValidationError({"weather_latitude": "Enter a latitude in the Philippines (4 to 22)."})
+        if lon is not None and not 116 <= lon <= 127:
+            raise serializers.ValidationError({"weather_longitude": "Enter a longitude in the Philippines (116 to 127)."})
         low = attrs.get("min_price_per_kg", getattr(self.instance, "min_price_per_kg", None))
         high = attrs.get("max_price_per_kg", getattr(self.instance, "max_price_per_kg", None))
         if low is not None and low <= 0:

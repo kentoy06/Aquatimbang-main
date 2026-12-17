@@ -75,6 +75,10 @@ def login_user(request):
     # Once a day, archive vendor accounts unused for 5 years.
     from .archiving import archive_once_a_day
     archive_once_a_day()
+    # NOTE: Once a day, fill in holidays, weather and fuel price on their own
+    # (see auto_factors.py). Runs in the background so login stays fast.
+    from .auto_factors import update_once_a_day
+    update_once_a_day()
     # Spaces typed before or after the username are ignored.
     username = str(request.data.get("username") or "").strip()
     password = request.data.get("password")
@@ -3212,8 +3216,17 @@ class ExternalFactorViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_update(self, serializer):
-        factor = serializer.save()
+        # NOTE: once a person edits a day, the system stops changing it.
+        factor = serializer.save(auto_filled=False, recorded_by=self.request.user)
         log_activity(self.request.user, "updated", "ExternalFactor", factor.pk, str(factor.date), self._details(factor))
+
+    @action(detail=False, methods=["post"], url_path="auto-update")
+    def auto_update(self, request):
+        """Fill in holidays, weather and fuel now (LGU Officer / Administrator)."""
+        from .auto_factors import update_external_factors
+        result = update_external_factors()
+        log_activity(request.user, "ran automatic update", "ExternalFactor", 0, "External factors", result)
+        return Response(result)
 
     @transaction.atomic
     def perform_destroy(self, instance):
@@ -3595,6 +3608,10 @@ def list_users(request):
         return refused
     from .archiving import archive_once_a_day
     archive_once_a_day()
+    # NOTE: Once a day, fill in holidays, weather and fuel price on their own
+    # (see auto_factors.py). Runs in the background so login stays fast.
+    from .auto_factors import update_once_a_day
+    update_once_a_day()
 
     if request.method == "GET":
         profiles = UserProfile.objects.select_related(
