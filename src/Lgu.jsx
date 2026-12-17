@@ -1130,7 +1130,13 @@ function LGUFishSpeciesManagement({ notify }) {
         <div style={{ overflowX: "auto" }}>
           {/* NOTE: resetKey = search + filter + sort. The page goes back to 1 only
               when one of these changes, not after saving or removing a fish. */}
-          <PagedTable style={{ width: "100%" }} resetKey={`${search}|${statusFilter}|${sortBy}`}>
+          {/* NOTE: fixed column widths (table-layout: fixed + colgroup). Before, the
+              browser sized each column from the rows on the current page only, so a
+              long scientific name on page 2 made the columns move. Now every page
+              uses the same widths: 26% name, 30% scientific name, 14% status, 30% actions.
+              minWidth keeps the three action buttons on one line on small screens. */}
+          <PagedTable style={{ width: "100%", tableLayout: "fixed", minWidth: 960 }} resetKey={`${search}|${statusFilter}|${sortBy}`}>
+            <colgroup><col style={{ width: "26%" }} /><col style={{ width: "30%" }} /><col style={{ width: "14%" }} /><col style={{ width: "30%" }} /></colgroup>
             <thead><tr><th>COMMON NAME</th><th>SCIENTIFIC NAME</th><th>STATUS</th><th>ACTIONS</th></tr></thead>
             <tbody>
               {loading ? <tr><td colSpan="4">Loading fish species...</td></tr>

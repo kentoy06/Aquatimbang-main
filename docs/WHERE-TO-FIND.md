@@ -46,6 +46,7 @@ Website: https://aquatimbang.pages.dev
 - Table of registered fish with Edit, Activate/Deactivate and Remove
 - After any of these buttons, the table stays on the page you were on
   (it goes back to page 1 only when you search, filter or sort)
+- The columns stay in the same place on every page
 
 **External Factors** (side menu, under PRICES & ANALYTICS):
 - "⟳ Update now" button (top right)
