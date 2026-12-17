@@ -273,3 +273,88 @@ def is_non_fish(name):
     """True when a name is a seafood or product that is not a fish (e.g. "Pusit", "Hipon")."""
     words = re.findall(r"[a-z]+", unicodedata.normalize("NFKD", str(name or "")).lower())
     return any(word in NON_FISH_WORDS for word in words)
+
+
+# NOTE: what each not-fish word means, so the LGU sees WHY an item was
+# flagged (e.g. "Pusit" -> "squid or octopus"). Same words as NON_FISH_WORDS.
+NON_FISH_KINDS = {
+    "shrimp or prawn": {"shrimp", "shrimps", "prawn", "prawns", "hipon", "pasayan", "sugpo", "uyabang", "lukon", "alamang"},
+    "crab or lobster": {"crab", "crabs", "alimango", "alimasag", "kasag", "lambay", "kagang", "kuyom", "curacha",
+                        "lobster", "lobsters", "banagan", "pitik"},
+    "squid or octopus": {"squid", "squids", "pusit", "nukos", "nokus", "cuttlefish", "octopus", "kugita", "pugita"},
+    "shellfish": {"shellfish", "shell", "shells", "mussel", "mussels", "tahong", "oyster", "oysters", "talaba", "clam",
+                  "clams", "halaan", "tuway", "imbaw", "imbao", "litob", "sisi", "kinhason", "scallop", "scallops",
+                  "kapis", "abalone", "kuhol", "snail", "snails", "annicad", "anicad", "aninicad"},
+    "seaweed or other sea product": {"seaweed", "seaweeds", "guso", "gamet", "lato", "urchin", "tuyom", "salawaki", "cucumber"},
+    "not seafood": {"frog", "palaka", "turtle", "pawikan", "egg", "eggs", "itlog", "chicken", "manok", "pork", "baboy",
+                    "beef", "baka", "rice", "bugas", "vegetable", "vegetables", "gulay", "ice", "yelo"},
+}
+
+# NOTE: genus (first word of a scientific name) of sea products that are not
+# fish. "Balisa" (Lamarcka ventricosa, an ark clam) has no not-fish word in
+# its name, but its scientific name shows it is a shellfish.
+NON_FISH_GENERA = {
+    "shrimp or prawn": {"penaeus", "metapenaeus", "litopenaeus", "fenneropenaeus", "marsupenaeus", "parapenaeopsis",
+                        "macrobrachium", "acetes", "squilla", "harpiosquilla", "oratosquilla", "lysiosquilla", "odontodactylus"},
+    "crab or lobster": {"scylla", "portunus", "charybdis", "ranina", "thalamita", "sesarma", "episesarma", "cardisoma",
+                        "birgus", "panulirus", "thenus", "ibacus", "homarus", "limulus", "tachypleus", "carcinoscorpius"},
+    "squid or octopus": {"loligo", "uroteuthis", "photololigo", "sepioteuthis", "sepia", "sepiella", "octopus",
+                         "amphioctopus", "cistopus", "thysanoteuthis", "nautilus"},
+    "shellfish": {"perna", "mytilus", "modiolus", "crassostrea", "saccostrea", "magallana", "ostrea", "anadara",
+                  "tegillarca", "arca", "lamarcka", "barbatia", "paphia", "meretrix", "venerupis", "katelysia",
+                  "gafrarium", "mercenaria", "tridacna", "hippopus", "placuna", "amusium", "pecten", "pinna", "atrina",
+                  "polymesoda", "geloina", "batissa", "corbicula", "donax", "haliotis", "trochus", "tectus", "turbo",
+                  "strombus", "conomurex", "lambis", "cerithidea", "telescopium", "terebralia", "nerita", "pomacea",
+                  "pila", "babylonia", "chicoreus", "cypraea", "monetaria"},
+    "seaweed or other sea product": {"tripneustes", "diadema", "echinometra", "holothuria", "stichopus", "bohadschia",
+                                     "actinopyga", "thelenota", "eucheuma", "kappaphycus", "caulerpa", "gracilaria",
+                                     "halymenia", "sargassum", "ulva", "codium", "rhopilema", "aurelia", "lobophytum"},
+    "not seafood": {"chelonia", "eretmochelys", "rana", "hoplobatrachus", "fejervarya", "gallus", "sus", "bos"},
+}
+
+# Words this similar (after the spelling rules) count as another spelling of a
+# not-fish word, e.g. "Aninikad" for "aninicad" or "Tahung" for "tahong".
+NON_FISH_SIMILAR_RATIO = 0.86
+
+
+def non_fish_reason(name, scientific_name=""):
+    """
+    Why this item looks like it is not a fish, or None when it looks like a fish.
+
+    NOTE: three checks, in order:
+      1. a word of the name is a not-fish word ("Pusit" -> squid or octopus);
+      2. a word of the name is another spelling of a not-fish word
+         ("Aninikad" -> spelled like "aninicad"); words of 5+ letters only,
+         compared with spelling_key() and SequenceMatcher (ratio >= 0.86);
+      3. the scientific name is a not-fish genus ("Lamarcka ventricosa" -> shellfish).
+    Returns {"kind": ..., "why": ...}. The import still uses is_non_fish()
+    (exact words only), so a real fish is never skipped by a guess.
+    """
+    from difflib import SequenceMatcher
+    words = re.findall(r"[a-z]+", unicodedata.normalize("NFKD", str(name or "")).lower())
+    for word in words:
+        for kind, group in NON_FISH_KINDS.items():
+            if word in group:
+                return {"kind": kind, "why": f'The name has "{word}" ({kind}).'}
+    # NOTE: the spelling guess (check 2) is skipped for a known fish (e.g.
+    # "Haluan", a fish, looks like "halaan", a clam) and for an item whose
+    # scientific name is already filled in with a fish genus.
+    genera = re.findall(r"\b([A-Z][a-z]+)\b", unicodedata.normalize("NFKD", str(scientific_name or "")))
+    all_genera = set().union(*NON_FISH_GENERA.values())
+    identified_fish = bool(genera) and not any(g.lower() in all_genera for g in genera)
+    known_fish = name_key(name) in KNOWN_SCIENTIFIC_NAMES or any(spelling_key(name) == spelling_key(n) for n, _ in KNOWN_FISH)
+    for word in ([] if identified_fish or known_fish else words):
+        if len(word) < 5:
+            continue
+        folded = spelling_key(word)
+        for kind, group in NON_FISH_KINDS.items():
+            for known in group:
+                if len(known) >= 5 and (folded == spelling_key(known) or
+                                        SequenceMatcher(None, folded, spelling_key(known)).ratio() >= NON_FISH_SIMILAR_RATIO):
+                    return {"kind": kind, "why": f'"{word.capitalize()}" is spelled like "{known}" ({kind}).'}
+    # Capitalised words of the scientific name are genus names ("Lamarcka ventricosa (formerly Arca ventricosa)").
+    for genus in genera:
+        for kind, group in NON_FISH_GENERA.items():
+            if genus.lower() in group:
+                return {"kind": kind, "why": f"The scientific name {genus} is a {kind}, not a fish."}
+    return None

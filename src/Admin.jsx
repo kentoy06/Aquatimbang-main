@@ -2396,10 +2396,13 @@ const toggleStatus = async (s) => {
         <button className="primary-btn" onClick={openAdd}>+ Add Species</button>
       </div>
 
-      <NonFishItems notify={notify} refreshKey={species.length}
-        onRemoved={() => fetchAll("/fish-species/").then((rows) => setSpecies(rows.map(mapDatabaseSpecies))).catch(() => {})} />
-      <SimilarFishNames notify={notify} refreshKey={species.length}
-        onMerged={() => fetchAll("/fish-species/").then((rows) => setSpecies(rows.map(mapDatabaseSpecies))).catch(() => {})} />
+      {/* NOTE: two catalog checks side by side; each opens its own pop-up. */}
+      <div className="catalog-checks">
+        <NonFishItems notify={notify} species={species} refreshKey={species.length}
+          onRemoved={() => fetchAll("/fish-species/").then((rows) => setSpecies(rows.map(mapDatabaseSpecies))).catch(() => {})} />
+        <SimilarFishNames notify={notify} species={species} refreshKey={species.length}
+          onMerged={() => fetchAll("/fish-species/").then((rows) => setSpecies(rows.map(mapDatabaseSpecies))).catch(() => {})} />
+      </div>
 
       {showForm && (
         <div className="modal-backdrop" onClick={() => setShowForm(false)}>

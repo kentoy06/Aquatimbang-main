@@ -1,56 +1,98 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { apiUrl, authHeaders } from "../api/config.js";
 import { askConfirm } from "./ConfirmDialog.jsx";
+import { FishThumb } from "./FishPhoto.jsx";
+import Icon from "./Icon.jsx";
+import { CheckCard, CheckModal, FishPicker, toFish } from "./CatalogCheck.jsx";
 
 /**
- * Fish saved twice under different spellings (e.g. "Anduhaw" and
- * "Andohaw"). Each pair can be merged in one click: the fish with fewer
- * prices moves into the other, and its spelling is kept as another name so
- * later imports match it automatically.
+ * "Duplicate names" check on the Fish Species page: the same fish saved
+ * twice under different spellings (e.g. "Anduhaw" and "Andohaw").
  *
- * Each pair is rated from the names and the published prices: the same fish
- * has a similar price and is never priced twice on the same day in the same
- * market. "Very likely" pairs can all be merged at once.
+ * NOTE: two tabs in the pop-up.
+ *  - Suggested pairs: found by the system. Each pair is rated from the names
+ *    and the published prices: the same fish has a similar price and is never
+ *    priced twice on the same day in the same market. "Very likely" pairs can
+ *    all be merged at once.
+ *  - Merge any two fish: for a duplicate the system did not suggest. The
+ *    officer picks the fish to merge away and the fish to keep.
+ * Merging moves every price of one fish to the other, and the old spelling is
+ * kept as another name, so later imports with that spelling match the kept fish.
  *
- *   <SimilarFishNames notify={notify} refreshKey={species.length} onMerged={reload} />
+ *   <SimilarFishNames notify={notify} species={species} refreshKey={species.length} onMerged={reload} />
  */
 const CONFIDENCE = { high: "Very likely", medium: "Check", low: "Probably different" };
+const plural = (n) => `${(n || 0).toLocaleString()} price${n === 1 ? "" : "s"}`;
 
-export default function SimilarFishNames({ notify, refreshKey, onMerged }) {
+async function call(path, method = "GET", body) {
+  const r = await fetch(apiUrl(path), {
+    method,
+    headers: { ...authHeaders(), "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || data.into || data.message || "Could not merge.");
+  return data;
+}
+
+export default function SimilarFishNames({ notify, species = [], refreshKey, onMerged }) {
   const [pairs, setPairs] = useState([]);
   const [busy, setBusy] = useState(null);
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState("pairs");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  // Merge by hand: the fish to merge away, the fish to keep, and their price counts.
+  const [from, setFrom] = useState(null);
+  const [into, setInto] = useState(null);
+  const [counts, setCounts] = useState({});
+  const [reason, setReason] = useState("");
   const PER_PAGE = 6;
+  const fish = useMemo(() => species.map(toFish), [species]);
+  const byId = useMemo(() => Object.fromEntries(fish.map((s) => [String(s.id), s])), [fish]);
 
   const load = () => {
-    fetch(apiUrl("/fish-species/similar-names/"), { headers: authHeaders() })
-      .then((r) => (r.ok ? r.json() : []))
+    call("/fish-species/similar-names/")
       .then((rows) => setPairs(Array.isArray(rows) ? rows : []))
       .catch(() => {});
   };
   useEffect(load, [refreshKey]);
 
+  // Price counts of the fish picked by hand (shown before merging).
+  const countOf = (s) => {
+    if (!s || counts[s.id] !== undefined) return;
+    call(`/fish-species/${s.id}/usage/`).then((u) => setCounts((c) => ({ ...c, [s.id]: u.prices || 0 }))).catch(() => {});
+  };
+  useEffect(() => { countOf(from); countOf(into); }, [from, into]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const runMerge = async (other, keep, why) => {
+    const data = await call(`/fish-species/${other.id}/merge/`, "POST", { into: keep.id, reason: why });
+    notify?.(`${other.name} was merged into ${keep.name}.${data.prices_moved !== undefined ? ` ${plural(data.prices_moved)} moved.` : ""}`);
+    load();
+    onMerged?.();
+  };
+
   const merge = async (pair, swap) => {
     const keep = swap ? pair.other : pair.keep;
     const other = swap ? pair.keep : pair.other;
     if (!(await askConfirm(
-      `Merge ${other.name} into ${keep.name}?\n\n${other.name}'s ${other.prices} price${other.prices === 1 ? "" : "s"} move to ${keep.name}, and "${other.name}" is kept as another name of ${keep.name}, so imports that use that spelling go to ${keep.name}.`,
-      { confirmLabel: "Merge" },
+      `Merge ${other.name} into ${keep.name}?\n\n${other.name}'s ${plural(other.prices)} move to ${keep.name}, and "${other.name}" is kept as another name of ${keep.name}, so imports that use that spelling go to ${keep.name}.`,
+      { confirmLabel: "Merge", icon: "merge" },
     ))) return;
     setBusy(`${pair.keep.id}-${pair.other.id}`);
+    try { await runMerge(other, keep, "Same fish, different spelling"); } catch (error) { notify?.(error.message); } finally { setBusy(null); }
+  };
+
+  const mergeByHand = async () => {
+    if (!from || !into) return;
+    if (!(await askConfirm(
+      `Merge ${from.name} into ${into.name}?\n\n${from.name}'s ${plural(counts[from.id])} move to ${into.name}, and "${from.name}" is kept as another name of ${into.name}. ${from.name} is then removed from the list. This cannot be undone.`,
+      { confirmLabel: "Merge", icon: "merge" },
+    ))) return;
+    setBusy("hand");
     try {
-      const r = await fetch(apiUrl(`/fish-species/${other.id}/merge/`), {
-        method: "POST",
-        headers: { ...authHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ into: keep.id, reason: "Same fish, different spelling" }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.detail || data.into || "Could not merge.");
-      notify?.(`${other.name} was merged into ${keep.name}.`);
-      load();
-      onMerged?.();
+      await runMerge(from, into, reason.trim() || "Same fish, merged by hand");
+      setFrom(null); setInto(null); setReason("");
     } catch (error) {
       notify?.(error.message);
     } finally {
@@ -64,15 +106,11 @@ export default function SimilarFishNames({ notify, refreshKey, onMerged }) {
     const names = likely.slice(0, 8).map((p) => `• ${p.other.name} → ${p.keep.name}`).join("\n");
     if (!(await askConfirm(
       `Merge all ${likely.length} likely duplicate${likely.length === 1 ? "" : "s"}?\n\nThese names are spelled the same after the spelling rules, have similar prices, and were never priced on the same day:\n${names}${likely.length > 8 ? `\n…and ${likely.length - 8} more` : ""}\n\nThe fish with fewer prices moves into the other, and its spelling is kept as another name.`,
-      { confirmLabel: "Merge all" },
+      { confirmLabel: "Merge all", icon: "merge" },
     ))) return;
     setBusy("all");
     try {
-      const r = await fetch(apiUrl("/fish-species/merge-likely/"), {
-        method: "POST", headers: { ...authHeaders(), "Content-Type": "application/json" }, body: "{}",
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(data.detail || "Could not merge.");
+      const data = await call("/fish-species/merge-likely/", "POST", {});
       notify?.(data.message);
       load();
       onMerged?.();
@@ -83,79 +121,168 @@ export default function SimilarFishNames({ notify, refreshKey, onMerged }) {
     }
   };
 
-  if (!pairs.length) return null;
   const shown = pairs.filter((pair) => `${pair.keep.name} ${pair.other.name}`.toLowerCase().includes(query.trim().toLowerCase()));
   const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
   const current = Math.min(page, pages);
   const rows = shown.slice((current - 1) * PER_PAGE, current * PER_PAGE);
-  const plural = (n) => `${n} price${n === 1 ? "" : "s"}`;
+  const close = () => { setOpen(false); setFrom(null); setInto(null); setReason(""); };
+  const nameCell = (f) => (
+    <span role="cell" className="dup-fish">
+      <FishThumb fish={byId[String(f.id)] || f} size={34} />
+      <span><b>{f.name}</b><small>{plural(f.prices)}</small></span>
+    </span>
+  );
+  const chosenCard = (s, role) => (
+    <div className={`merge-chosen ${role}`}>
+      <FishThumb fish={s} size={44} />
+      <span><b>{s.name}</b><small>{s.scientific || "No scientific name"} · {counts[s.id] === undefined ? "…" : plural(counts[s.id])}</small></span>
+      <button type="button" className="check-mini" onClick={() => (role === "from" ? setFrom(null) : setInto(null))}>Change</button>
+    </div>
+  );
 
   return (
-    <div className={`similar-names${open ? " open" : ""}`}>
-      <button type="button" className="similar-names-bar" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span className="similar-names-icon" aria-hidden="true">⚠</span>
-        <span className="similar-names-text">
-          <strong>{pairs.length} possible duplicate name{pairs.length === 1 ? "" : "s"}{likely.length ? ` · ${likely.length} very likely` : ""}</strong>
-          <small>The same fish saved under two spellings. Merge them so their prices count as one fish.</small>
-        </span>
-        <span className="similar-names-toggle">{open ? "Hide ▴" : "Review ▾"}</span>
-      </button>
+    <>
+      <CheckCard tone="warning" icon="merge" count={pairs.length}
+        title="Duplicate names"
+        text={pairs.length
+          ? `${pairs.length} possible duplicate${pairs.length === 1 ? "" : "s"}${likely.length ? ` · ${likely.length} very likely` : ""}. Merge them so their prices count as one fish.`
+          : "No duplicates suggested. You can still merge any two fish by hand."}
+        action="Review" onOpen={() => { load(); setOpen(true); }} />
 
       {open && (
-        <div className="similar-names-body">
-          <div className="similar-names-tools">
-            <input type="search" placeholder="Search a name…" value={query} aria-label="Search duplicate names"
-              onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
-            <span className="muted-text">Pick the spelling to keep. The other becomes another name of it.</span>
-            {likely.length > 0 && (
-              <button type="button" className="primary-btn similar-names-all" disabled={busy !== null} onClick={mergeLikely}>
-                {busy === "all" ? "Merging…" : `Merge all ${likely.length} likely duplicate${likely.length === 1 ? "" : "s"}`}
+        <CheckModal tone="warning" icon="merge" labelId="dup-title" busy={busy !== null} onClose={close}
+          title="Duplicate fish names"
+          subtitle="The same fish saved under two spellings. Merging moves the prices to one fish and keeps the other spelling as another name."
+          footer={tab === "hand" ? (
+            <>
+              <span className="check-summary">
+                {from && into ? <>Merge <b>{from.name}</b> into <b>{into.name}</b></> : "Choose both fish to merge."}
+              </span>
+              <button type="button" className="secondary-btn" disabled={busy !== null} onClick={close}>Cancel</button>
+              <button type="button" className="primary-btn check-action" disabled={!from || !into || busy !== null} onClick={mergeByHand}>
+                <Icon name="merge" size={16} />{busy === "hand" ? "Merging…" : "Merge"}
               </button>
-            )}
+            </>
+          ) : (
+            <>
+              <span className="check-summary">Different fish with similar names? Leave them as they are.</span>
+              <button type="button" className="secondary-btn" onClick={close}>Close</button>
+            </>
+          )}>
+          <div className="check-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === "pairs"} className={tab === "pairs" ? "on" : ""} onClick={() => setTab("pairs")}>
+              <Icon name="list" size={16} />Suggested pairs <span className="check-count">{pairs.length}</span>
+            </button>
+            <button type="button" role="tab" aria-selected={tab === "hand"} className={tab === "hand" ? "on" : ""} onClick={() => setTab("hand")}>
+              <Icon name="search" size={16} />Merge any two fish
+            </button>
           </div>
-          <p className="similar-names-legend">
-            <span className="dup-badge high">Very likely</span> same spelling, similar prices, never priced on the same day ·{" "}
-            <span className="dup-badge medium">Check</span> some signs match ·{" "}
-            <span className="dup-badge low">Probably different</span> priced side by side or very different prices
-          </p>
-          <div className="similar-names-table" role="table" aria-label="Possible duplicate fish names">
-            <div className="similar-names-row head" role="row">
-              <span role="columnheader">Name</span>
-              <span role="columnheader">Looks like</span>
-              <span role="columnheader">How sure?</span>
-              <span role="columnheader">Keep which spelling?</span>
-            </div>
-            {rows.map((pair) => {
-              const id = `${pair.keep.id}-${pair.other.id}`;
-              return (
-                <div className="similar-names-row" role="row" key={id}>
-                  <span role="cell"><b>{pair.keep.name}</b><small>{plural(pair.keep.prices)}</small></span>
-                  <span role="cell"><b>{pair.other.name}</b><small>{plural(pair.other.prices)}</small></span>
-                  <span role="cell" className="similar-names-why">
-                    <span className={`dup-badge ${pair.confidence || "medium"}`}>{CONFIDENCE[pair.confidence] || "Check"}</span>
-                    {(pair.reasons || []).map((reason) => <small key={reason}>{reason}</small>)}
-                  </span>
-                  <span role="cell" className="similar-names-actions">
-                    <button type="button" className="secondary-btn" disabled={busy === id || busy === "all"} onClick={() => merge(pair, false)}>Keep {pair.keep.name}</button>
-                    <button type="button" className="secondary-btn" disabled={busy === id || busy === "all"} onClick={() => merge(pair, true)}>Keep {pair.other.name}</button>
+
+          {tab === "pairs" ? (
+            <>
+              <div className="similar-names-tools">
+                <div className="fish-picker-search">
+                  <Icon name="search" size={17} />
+                  <input type="search" placeholder="Search a name…" value={query} aria-label="Search duplicate names"
+                    onChange={(e) => { setQuery(e.target.value); setPage(1); }} />
+                </div>
+                {likely.length > 0 && (
+                  <button type="button" className="primary-btn check-action similar-names-all" disabled={busy !== null} onClick={mergeLikely}>
+                    <Icon name="merge" size={16} />{busy === "all" ? "Merging…" : `Merge all ${likely.length} very likely`}
+                  </button>
+                )}
+              </div>
+              <p className="similar-names-legend">
+                <span className="dup-badge high">Very likely</span> same spelling, similar prices, never priced on the same day ·{" "}
+                <span className="dup-badge medium">Check</span> some signs match ·{" "}
+                <span className="dup-badge low">Probably different</span> priced side by side or very different prices
+              </p>
+              {pairs.length === 0 ? (
+                <div className="check-empty"><Icon name="checkmark" size={18} />No duplicate names found. Not listed here? Use <b>Merge any two fish</b>.</div>
+              ) : (
+                <div className="similar-names-table" role="table" aria-label="Possible duplicate fish names">
+                  <div className="similar-names-row head" role="row">
+                    <span role="columnheader">Name</span>
+                    <span role="columnheader">Looks like</span>
+                    <span role="columnheader">How sure?</span>
+                    <span role="columnheader">Keep which spelling?</span>
+                  </div>
+                  {rows.map((pair) => {
+                    const id = `${pair.keep.id}-${pair.other.id}`;
+                    return (
+                      <div className="similar-names-row" role="row" key={id}>
+                        {nameCell(pair.keep)}
+                        {nameCell(pair.other)}
+                        <span role="cell" className="similar-names-why">
+                          <span className={`dup-badge ${pair.confidence || "medium"}`}>{CONFIDENCE[pair.confidence] || "Check"}</span>
+                          {(pair.reasons || []).map((r) => <small key={r}>{r}</small>)}
+                        </span>
+                        <span role="cell" className="similar-names-actions">
+                          <button type="button" className="check-mini" disabled={busy !== null} onClick={() => merge(pair, false)}>Keep {pair.keep.name}</button>
+                          <button type="button" className="check-mini" disabled={busy !== null} onClick={() => merge(pair, true)}>Keep {pair.other.name}</button>
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {rows.length === 0 && <div className="similar-names-row empty">No duplicate names match “{query}”.</div>}
+                </div>
+              )}
+              {pages > 1 && (
+                <div className="similar-names-foot">
+                  <span className="muted-text">{shown.length} pair{shown.length === 1 ? "" : "s"}</span>
+                  <span className="similar-names-pager">
+                    <button type="button" className="secondary-btn" disabled={current <= 1} onClick={() => setPage(current - 1)}>‹ Previous</button>
+                    <span>Page {current} of {pages}</span>
+                    <button type="button" className="secondary-btn" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next ›</button>
                   </span>
                 </div>
-              );
-            })}
-            {rows.length === 0 && <div className="similar-names-row empty">No duplicate names match "{query}".</div>}
-          </div>
-          <div className="similar-names-foot">
-            <span className="muted-text">Different fish with similar names? Leave them as they are.</span>
-            {pages > 1 && (
-              <span className="similar-names-pager">
-                <button type="button" className="secondary-btn" disabled={current <= 1} onClick={() => setPage(current - 1)}>‹ Previous</button>
-                <span>Page {current} of {pages}</span>
-                <button type="button" className="secondary-btn" disabled={current >= pages} onClick={() => setPage(current + 1)}>Next ›</button>
-              </span>
-            )}
-          </div>
-        </div>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="check-help">
+                For a duplicate the system did not suggest (e.g. a local name and its English name).
+                The first fish's prices move to the second fish, and its name is kept as another name of it.
+              </p>
+              <div className="merge-hand">
+                <div className="merge-step">
+                  <h4><span className="merge-num">1</span>Fish to merge away</h4>
+                  {from ? chosenCard(from, "from")
+                    : <FishPicker id="merge-from" species={fish} exclude={into ? [into.id] : []} onPick={setFrom} placeholder="Search, e.g. Bariled" />}
+                </div>
+                <div className="merge-arrow" aria-hidden="true">
+                  <Icon name="chevron" size={22} />
+                  {from && into && (
+                    <button type="button" className="check-mini" title="Swap" onClick={() => { setFrom(into); setInto(from); }}>
+                      <Icon name="swap" size={14} />Swap
+                    </button>
+                  )}
+                </div>
+                <div className="merge-step">
+                  <h4><span className="merge-num">2</span>Keep this fish</h4>
+                  {into ? chosenCard(into, "into")
+                    : <FishPicker id="merge-into" species={fish} exclude={from ? [from.id] : []} onPick={setInto} placeholder="Search, e.g. Bariles" />}
+                </div>
+              </div>
+              {from && into && (
+                <div className="merge-preview">
+                  <Icon name="merge" size={18} />
+                  <span>
+                    <b>{from.name}</b>'s {counts[from.id] === undefined ? "prices" : plural(counts[from.id])} move to <b>{into.name}</b>.
+                    “{from.name}” becomes another name of {into.name}, and {from.name} is removed from the list.
+                    If both have a price on the same day in the same market, {into.name}'s price is kept.
+                  </span>
+                </div>
+              )}
+              <div className="form-group" style={{ marginTop: 12 }}>
+                <label htmlFor="merge-hand-reason">Reason <span className="optional">(optional, saved in the Audit Log)</span></label>
+                <input id="merge-hand-reason" maxLength={300} value={reason} placeholder="e.g. Bariled is another spelling of Bariles"
+                  onChange={(e) => setReason(e.target.value)} />
+              </div>
+            </>
+          )}
+        </CheckModal>
       )}
-    </div>
+    </>
   );
 }

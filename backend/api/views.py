@@ -1553,15 +1553,37 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
     def non_fish(self, request):
         """
         Items in Fish Species that are not fish (squid, shrimp, crabs,
-        shellfish, seaweed...), found by name, with how many prices each has.
+        shellfish, seaweed...), with how many prices each has and why each
+        was flagged.
+
+        NOTE: found by non_fish_reason() in species_tools.py: a not-fish word
+        in the name, another spelling of one ("Aninikad"), or a not-fish
+        scientific name ("Lamarcka ventricosa", an ark clam). Items marked
+        "It's a fish" (confirmed_fish) are left out.
         """
         from django.db.models import Count
-        from .species_tools import is_non_fish
-        rows = FishSpecies.objects.annotate(price_total=Count("price_records")).order_by("name")
-        return Response([
-            {"id": f.pk, "name": f.name, "prices": f.price_total, "is_active": f.is_active}
-            for f in rows if is_non_fish(f.name)
-        ])
+        from .species_tools import non_fish_reason
+        rows = FishSpecies.objects.filter(confirmed_fish=False).annotate(price_total=Count("price_records")).order_by("name")
+        found = []
+        for f in rows:
+            reason = non_fish_reason(f.name, f.scientific_name)
+            if reason:
+                found.append({"id": f.pk, "name": f.name, "scientific_name": f.scientific_name, "prices": f.price_total,
+                              "is_active": f.is_active, "kind": reason["kind"], "why": reason["why"]})
+        return Response(found)
+
+    @action(detail=True, methods=["post"], url_path="confirm-fish")
+    def confirm_fish(self, request, pk=None):
+        """
+        "It's a fish": the automatic not-fish check flagged a real fish, so
+        stop listing it (fish=true), or list it again (fish=false).
+        """
+        fish = self.get_object()
+        fish.confirmed_fish = str(request.data.get("fish", "true")).lower() not in ("0", "false", "no")
+        fish.save(update_fields=["confirmed_fish", "updated_at"])
+        self._log("confirmed as a fish" if fish.confirmed_fish else "unconfirmed as a fish", fish, {"confirmed_fish": fish.confirmed_fish})
+        return Response({"id": fish.pk, "confirmed_fish": fish.confirmed_fish,
+                         "message": f"{fish.name} is kept as a fish." if fish.confirmed_fish else f"{fish.name} will be checked again."})
 
     @action(detail=False, methods=["post"], url_path="remove-non-fish")
     def remove_non_fish(self, request):
