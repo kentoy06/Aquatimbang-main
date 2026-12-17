@@ -2313,6 +2313,12 @@ def public_sellers(fish, municipality):
     Where to buy a fish in a municipality: each vendor who lists it among the
     fish they sell. Only the vendor's first name, stall number and market are
     made public.
+
+    NOTE (transparency): buyers can see WHICH stalls sell a fish next to its
+    LGU price, so they can compare and find it. The data comes from the
+    vendor's registration (FishVendorVerification: market_name,
+    stall_number, species_sold); last names, phone numbers and permits are
+    never sent to the public page.
     """
     rows = (
         _public_vendor_verifications()

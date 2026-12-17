@@ -7,7 +7,8 @@ import ChooseNewPassword from "./components/ChooseNewPassword.jsx";
 import Landing from "./Landing.jsx";
 import Register from "./Register.jsx";
 import LanguagePicker from "./components/LanguagePicker.jsx";
-import { LanguageContext, LanguageSetterContext, useLanguageSetting, useT } from "./i18n/vendor.js";
+import { LanguageContext, LanguageSetterContext, translate, useLanguageSetting, useT } from "./i18n/vendor.js";
+import { askConfirm } from "./components/ConfirmDialog.jsx";
 // Dashboard styles stay global (as before the dashboards were split into
 // separate downloads) because pages share some of their classes.
 import "./Admin.css";
@@ -79,6 +80,19 @@ function App() {
 
   // Navigation functions.
   const handleLogout = async () => {
+    // Ask first, so a mis-tap on "Logout" doesn't end the session. Used by
+    // the Admin, LGU Officer and Fish Vendor dashboards (they all call this).
+    // The question follows the language chosen on this device.
+    // (Separate from the automatic logout after being idle, which stays on
+    // for security: see useIdleLogout below.)
+    const tr = (text) => translate(language, text);
+    const confirmed = await askConfirm(tr("Do you really want to log out?"), {
+      title: tr("Log out?"),
+      confirmLabel: tr("Log out"),
+      cancelLabel: tr("Stay logged in"),
+      danger: false,
+    });
+    if (!confirmed) return;
     // End the session on the server and forget the saved login.
     await logout();
     setLoginNotice("");

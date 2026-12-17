@@ -30,6 +30,19 @@ const NO_COSTS = Object.fromEntries(COST_ITEMS.map((c) => [c.key, ""]));
 // Used until the Administrator's settings load (System Configuration).
 const DEFAULT_MARKUP = { fair: 20, high: 30, basis: "" };
 
+/*
+ * NOTES FOR THE TEAM (why the Profit Helper exists):
+ * - Fair pricing: the "fair" price is built from the vendor's REAL costs
+ *   (fish + ice + transport + stall + ...) plus a fair markup set by the
+ *   Administrator (default 20%), capped at the LGU price for selling.
+ * - Transparency: every number is shown (cost per kg, markup %, where the
+ *   money goes), and "Use ... as my suggested price" sends the price to the
+ *   LGU WITH the cost breakdown, so the LGU sees why the vendor asks for it.
+ * - Market information: the 7-day SARIMAX forecast (backend/api/forecasting.py)
+ *   tells the vendor whether prices are expected to rise or fall.
+ * Markup vs margin: a 20% markup on cost is a 16.7% margin on sales.
+ */
+
 /**
  * Work out profit for a batch of fish bought at the fish port (bagsakan).
  * Pure function so it can be tested and reused.
@@ -126,7 +139,7 @@ function useOutlook(speciesId, municipalityId, enabled) {
  * they paid at the fish port, and it suggests a selling price within the LGU
  * price, shows the expected profit, and gives a buying tip from the forecast.
  */
-export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice }) {
+export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice, onSuggestPrice }) {
   const [boughtKg, setBoughtKg] = useState("");
   const [buyPerKg, setBuyPerKg] = useState("");
   const [costs, setCosts] = useState(NO_COSTS);
@@ -177,6 +190,25 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
   const aboveLgu = result && lguPrice && values.sellPerKg > lguPrice + 0.005;
   const losing = result && result.profit < 0;
   const lguCoversCost = result && lguPrice && result.breakEven !== null && result.breakEven <= lguPrice;
+
+  // "Use this as my suggested price": the vendor's cost per kg + the fair
+  // markup (NOT capped at the LGU price, because the point is to tell the LGU
+  // what price covers the vendor's real costs). It opens Submit Suggested
+  // Price with the price and a short cost breakdown already filled in; the
+  // vendor still picks a reason and presses Submit, so nothing is sent by
+  // itself. The LGU sees the breakdown, which makes the suggestion
+  // transparent and evidence-based instead of a guess.
+  const sendToSuggestion = () => {
+    if (!onSuggestPrice || !result?.fairPrice) return;
+    const costs = costLines.slice(1).map((line) => `${line.label} ${peso(line.amount)}`).join(", ");
+    const comment = [
+      `Based on my costs: ${values.boughtKg} kg bought at ${peso(values.buyPerKg)}/kg`,
+      costs ? `, ${costs}` : "",
+      values.unsoldPct > 0 ? `, ${values.unsoldPct}% expected unsold or spoiled` : "",
+      `. My cost is ${peso(result.breakEven)}/kg; with a ${pct(limits.fair)} markup the fair price is ${peso(result.fairPrice)}/kg.`,
+    ].join("");
+    onSuggestPrice({ speciesId, price: Number(result.fairPrice.toFixed(2)), comment });
+  };
 
   const clear = () => { setBoughtKg(""); setBuyPerKg(""); setCosts(NO_COSTS); setOtherNote(""); setUnsoldPct(""); setSellPerKg(""); };
 
@@ -295,6 +327,19 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                     {Math.abs(result.suggestedPrice - values.sellPerKg) > 0.005 && (
                       <button type="button" className="secondary-btn" onClick={() => setSellPerKg(result.suggestedPrice.toFixed(2))}>{t("Use this price")}</button>
                     )}
+                  </div>
+                )}
+                {onSuggestPrice && result.fairPrice > 0 && (
+                  <div className="profit-tip suggest">
+                    <b>📨 {t("Suggest a price to the LGU")}</b>
+                    <p>
+                      {lguPrice && !lguCoversCost
+                        ? t("The LGU price doesn't cover your costs. Tell the LGU: your cost {cost}/kg + {fair} markup = {price}/kg.", { cost: peso(result.breakEven), fair: pct(limits.fair), price: peso(result.fairPrice) })
+                        : t("Your cost {cost}/kg + {fair} markup = {price}/kg. Send it as your suggested price, with your costs as the explanation.", { cost: peso(result.breakEven), fair: pct(limits.fair), price: peso(result.fairPrice) })}
+                    </p>
+                    <button type="button" className="primary-btn" onClick={sendToSuggestion}>
+                      {t("Use {price} as my suggested price", { price: peso(result.fairPrice) })}
+                    </button>
                   </div>
                 )}
                 {lguPrice && !lguCoversCost && (

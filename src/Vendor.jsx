@@ -66,6 +66,11 @@ function Vendor({ onLogout, currentUser }) {
   // Phones: the menu slides in from the left.
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState("Dashboard");
+  // Price sent from the Profit Helper ("Use this as my suggested price") to
+  // the Submit Suggested Price page: { speciesId, price, comment }. The page
+  // copies it into its form when it opens and then clears it here, so the
+  // next visit starts with an empty form.
+  const [suggestionDraft, setSuggestionDraft] = useState(null);
   const [toast, setToast] = useState("");
   const [language, setLanguage] = useLanguageSetting();
   const t = (text, vars) => translate(language, text, vars);
@@ -295,6 +300,8 @@ useEffect(() => {
       case "Submit Suggested Price":
         return (
           <SubmitSuggestedPrice
+            draft={suggestionDraft}
+            onDraftUsed={() => setSuggestionDraft(null)}
             registeredSpecies={speciesForVendor}
             myFish={myFish}
             records={publishedPrices}
@@ -327,7 +334,8 @@ useEffect(() => {
       case "Community Average":
         return <CommunityAverage averages={communityAverages} publishedPrices={publishedPrices} loading={communityLoading || publishedLoading} error={communityError || publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} onRefresh={() => setCommunityRefresh((n) => n + 1)} />;
       case "Fair Price Calculator":
-        return <FairPriceCalculator records={publishedPrices} registeredSpecies={speciesForVendor} myFish={myFish} speciesLoadError={speciesLoadError} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} notify={notify} />;
+        return <FairPriceCalculator records={publishedPrices} registeredSpecies={speciesForVendor} myFish={myFish} speciesLoadError={speciesLoadError} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} notify={notify}
+          onSuggestPrice={(draft) => { setActivePage("Submit Suggested Price"); setSuggestionDraft(draft); }} />;
       case "Export Reports":
         return <ExportReports mySuggestions={mySuggestions} suggestionsLoading={suggestionsLoading} suggestionsError={suggestionsError} records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} registeredSpecies={registeredFishSpecies} notify={notify} />;
       case "Messages":
@@ -701,6 +709,10 @@ function PriceTrends({ registeredSpecies = [], myFish = [], speciesLoadError = "
    ================================================================ */
 
 function SubmitSuggestedPrice({
+  // Filled in when the vendor came from the Profit Helper's
+  // "Use this as my suggested price" button (cost per kg + fair markup).
+  draft = null,
+  onDraftUsed,
   registeredSpecies = [],
   myFish = [],
   records = [],
@@ -708,10 +720,14 @@ function SubmitSuggestedPrice({
   notify,
 }) {
   const t = useT();
-  const [speciesId, setSpeciesId] = useState("");
-  const [price, setPrice] = useState("");
+  const [speciesId, setSpeciesId] = useState(draft?.speciesId ? String(draft.speciesId) : "");
+  const [price, setPrice] = useState(draft?.price ? Number(draft.price).toFixed(2) : "");
   const [reason, setReason] = useState("");
-  const [comment, setComment] = useState("");
+  const [comment, setComment] = useState(draft?.comment || "");
+  // Remember (for the note below) that this form was filled from the Profit
+  // Helper, then let the vendor page forget the draft.
+  const [fromProfitHelper] = useState(Boolean(draft));
+  useEffect(() => { if (draft) onDraftUsed?.(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -860,6 +876,12 @@ function SubmitSuggestedPrice({
               )}
             </div>
           </div>
+
+          {fromProfitHelper && (
+            <div className="info-box">
+              {t("From your Profit Helper: your cost per kg plus a fair markup. Check the price, choose a reason, then submit.")}
+            </div>
+          )}
 
           <div className="form-group">
             <label>{t("Your Suggested Price per KG")}</label>
@@ -1162,7 +1184,7 @@ function CommunityAverage({ averages = [], publishedPrices = [], loading, error,
    FAIR PRICE CALCULATOR
    ================================================================ */
 
-function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = [], speciesLoadError = "", loading, error, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "", notify }) {
+function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = [], speciesLoadError = "", loading, error, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "", notify, onSuggestPrice }) {
   const t = useT();
   const [speciesId, setSpeciesId] = useState("");
   const [weight, setWeight] = useState("");
@@ -1318,6 +1340,7 @@ function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = []
         municipalityId={latest?.municipality ? String(latest.municipality) : ""}
         municipality={municipality}
         lguPrice={unit}
+        onSuggestPrice={onSuggestPrice}
       />
     </>
   );

@@ -244,6 +244,26 @@ const PHRASES = {
     "Ang imong gasto nga {cost}/kg + {fair} nga patong kay {fairPrice}, labaw sa presyo sa LGU, busa ang presyo sa LGU ang gisugyot (patong {markup}).",
   ],
   "Use this price": ["Gamitin ang presyong ito", "Gamita kini nga presyo"],
+  // Profit Helper -> Submit Suggested Price
+  "Suggest a price to the LGU": ["Magmungkahi ng presyo sa LGU", "Pagsugyot og presyo sa LGU"],
+  "Your cost {cost}/kg + {fair} markup = {price}/kg. Send it as your suggested price, with your costs as the explanation.": [
+    "Iyong gastos na {cost}/kg + {fair} na patong = {price}/kg. Ipadala ito bilang iyong mungkahing presyo, kasama ang iyong mga gastos bilang paliwanag.",
+    "Imong gasto nga {cost}/kg + {fair} nga patong = {price}/kg. Ipadala kini isip imong gisugyot nga presyo, uban ang imong mga gasto isip pasabot.",
+  ],
+  "The LGU price doesn't cover your costs. Tell the LGU: your cost {cost}/kg + {fair} markup = {price}/kg.": [
+    "Hindi sapat ang presyo ng LGU sa iyong gastos. Sabihin sa LGU: iyong gastos na {cost}/kg + {fair} na patong = {price}/kg.",
+    "Dili igo ang presyo sa LGU sa imong gasto. Isulti sa LGU: imong gasto nga {cost}/kg + {fair} nga patong = {price}/kg.",
+  ],
+  "Use {price} as my suggested price": ["Gamitin ang {price} bilang mungkahi kong presyo", "Gamita ang {price} isip akong gisugyot nga presyo"],
+  "From your Profit Helper: your cost per kg plus a fair markup. Check the price, choose a reason, then submit.": [
+    "Mula sa iyong Profit Helper: iyong gastos kada kg at patas na patong. Suriin ang presyo, pumili ng dahilan, saka ipadala.",
+    "Gikan sa imong Profit Helper: imong gasto matag kg ug patas nga patong. Susiha ang presyo, pilia ang rason, dayon ipadala.",
+  ],
+  // Logout confirmation (all dashboards)
+  "Log out?": ["Mag-logout?", "Mo-logout?"],
+  "Do you really want to log out?": ["Sigurado ka bang gusto mong mag-logout?", "Sigurado ka nga gusto nimo mo-logout?"],
+  "Log out": ["Mag-logout", "Mo-logout"],
+  "Stay logged in": ["Manatiling naka-login", "Magpabilin nga naka-login"],
   "Markup limits: fair up to {fair}, too high above {high}.": [
     "Hangganan ng patong: patas hanggang {fair}, sobrang taas kapag lampas {high}.",
     "Utlanan sa patong: patas hangtod {fair}, taas kaayo kung labaw {high}.",

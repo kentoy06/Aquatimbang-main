@@ -16,6 +16,68 @@ regressors), as described in Chapter II of the capstone paper:
 
 When there is too little data, or the model cannot be fitted, a simple
 linear trend is returned instead with a warning (use case UC-6).
+
+------------------------------------------------------------------------
+NOTES FOR THE TEAM (how to explain this module to the panel)
+------------------------------------------------------------------------
+What is predicted (dependent variable, Y):
+    Y_t = the average PUBLISHED price per kg of ONE fish species on day t
+    (optionally for one municipality). Only LGU-published prices are used,
+    never pending ones, so the forecast is based on official data.
+    Built in daily_series(). Days with no price are filled in by
+    interpolation (a straight line between the nearest known prices).
+
+What explains it (independent / exogenous variables, X), from the
+External Factors page, built in factor_frame() and build_regressors():
+    X1 fuel_price  diesel price that day, in pesos per liter (a number)
+    X2 rainy       1 if the weather was rainy that day, else 0
+    X3 stormy      1 if the weather was stormy that day, else 0
+    X4 holiday     1 if that day was a holiday, else 0
+    A factor is used only if it was logged on at least half of the
+    training days (MIN_FACTOR_COVERAGE) and actually changed during them.
+    Otherwise the model uses the price history alone.
+
+The model, SARIMAX(p,d,q)(P,D,Q,7):
+    S  = Seasonal: a weekly pattern (s = 7 days), e.g. Saturdays higher.
+    AR = AutoRegressive (p): today's price depends on recent prices.
+    I  = Integrated (d): works on price CHANGES when prices drift.
+    MA = Moving Average (q): corrects using recent forecast errors.
+    X  = eXogenous: the outside factors X1..X4 above.
+
+    Formula (B = "backshift", B*Y_t = Y_(t-1)):
+      phi(B) PHI(B^7) (1-B)^d (1-B^7)^D Y_t
+          = b1*fuel_t + b2*rainy_t + b3*stormy_t + b4*holiday_t
+            + theta(B) THETA(B^7) e_t
+    In plain words:
+      price today = effect of fuel + rain + storm + holiday
+                    + pattern from the last few days
+                    + pattern from the same weekday last week
+                    + random error.
+    b1..b4 are the "coefficients" returned with every forecast, e.g.
+    b1 = 2.5 means +PHP 2.50/kg for every +PHP 1/liter of diesel.
+
+How p, d, q, P, D, Q are chosen (select_order):
+    pmdarima's auto_arima tries combinations (p, q up to 3; P, Q up to 1;
+    d, D up to 1) and keeps the one with the lowest AIC (Akaike
+    Information Criterion: fits the data well with as few terms as
+    possible). This is automatic, so no person tunes the model.
+
+How accuracy is measured (sarimax_forecast):
+    The last 7 days are hidden, the model predicts them, and the
+    prediction is compared with the real prices:
+      MAPE = average of |actual - predicted| / actual x 100   (% error)
+      RMSE = square root of the average squared error         (PHP/kg)
+    Then the model is refit on ALL days and forecasts the next days
+    with a 95% confidence interval (the "lower" and "upper" band).
+
+Why it matters (fair pricing, transparency, market information):
+    Vendors and the LGU see where prices are likely heading and WHY (the
+    coefficients show the effect of fuel, weather and holidays), so
+    prices can be planned and explained instead of guessed. The Profit
+    Helper uses this forecast for its "Price outlook (next 7 days)" tip.
+
+Not used by this model: vendor suggestion reasons (they feed the reason
+clustering in reason_mining.py), stall data and spoilage.
 """
 
 import warnings as py_warnings
@@ -122,6 +184,8 @@ def factor_frame(start, end):
 
 def build_regressors(series, horizon):
     """
+    NOTE: this builds the X (independent variables) of SARIMAX.
+
     Exogenous regressors for the training days and the forecast days.
 
     Returns (train_X, future_X, columns, notes). train_X is None when no
@@ -166,7 +230,12 @@ def build_regressors(series, horizon):
 
 
 def select_order(series, regressors):
-    """Pick the SARIMAX order with pmdarima's auto_arima (lowest AIC)."""
+    """
+    Pick the SARIMAX order with pmdarima's auto_arima (lowest AIC).
+
+    NOTE: seasonal (weekly) terms are only tried when there are at least
+    3 weeks of data (2 x 7 + 7 days); with less, a plain ARIMAX is used.
+    """
     from pmdarima import auto_arima
 
     seasonal = len(series) >= 2 * SEASONAL_PERIOD + 7
@@ -191,6 +260,9 @@ def select_order(series, regressors):
 
 
 def fit_sarimax(series, regressors, order, seasonal_order):
+    # NOTE: Y = `series` (daily price), X = `regressors` (fuel, rain, storm,
+    # holiday). statsmodels estimates the coefficients b1..b4 and the
+    # AR/MA terms by maximum likelihood.
     from statsmodels.tsa.statespace.sarimax import SARIMAX
 
     model = SARIMAX(
@@ -205,6 +277,8 @@ def fit_sarimax(series, regressors, order, seasonal_order):
 
 
 def accuracy(actual, predicted):
+    # NOTE: MAPE = mean(|actual - predicted| / actual) x 100 (percent error);
+    # RMSE = sqrt(mean((actual - predicted)^2)) (error in PHP per kg).
     actual = np.asarray(actual, dtype=float)
     predicted = np.asarray(predicted, dtype=float)
     mape = float(np.mean(np.abs((actual - predicted) / actual)) * 100)
@@ -276,7 +350,13 @@ def sarimax_forecast(series, horizon):
 
 
 def trend_forecast(series, horizon):
-    """Least-squares straight line, with a ±1.96 × residual band."""
+    """
+    Least-squares straight line, with a ±1.96 × residual band.
+
+    NOTE: the fallback when there are fewer than 28 days of prices or
+    SARIMAX fails: price = a + b x day number (b = slope, PHP per day).
+    1.96 x the spread of past errors gives an approximate 95% band.
+    """
     x = np.arange(len(series), dtype=float)
     y = series.to_numpy(dtype=float)
     slope, intercept = np.polyfit(x, y, 1)

@@ -1,0 +1,176 @@
+# AquaTimbang: notes for the panel
+
+Plain-language explanations of how the main parts of AquaTimbang work, the
+formulas behind them, and where they are in the code. The same notes are
+written as comments in the code files listed under each section (search for
+`NOTE` or `NOTES FOR THE TEAM`).
+
+The three goals every part supports:
+
+- **Fair pricing:** prices are based on real data (official prices, vendors'
+  real costs, a fair markup), not guesses.
+- **Transparency:** every number can be traced and explained, and the public
+  sees the official price and where to buy.
+- **Market information:** forecasts and stall locations help vendors and
+  buyers decide.
+
+---
+
+## 1. Price forecast (SARIMAX)
+
+**File:** `backend/api/forecasting.py`
+
+**Predicted (dependent) variable, Y:** the average **published** price per kg
+of one fish species per day (optionally for one municipality). Only
+LGU-published prices are used.
+
+**Independent (exogenous) variables, X**, logged by the LGU in *External Factors*:
+
+| Variable | Meaning | Type |
+|---|---|---|
+| `fuel_price` | Diesel price that day | Number (₱ per liter) |
+| `rainy` | Rainy weather | 1 = yes, 0 = no |
+| `stormy` | Stormy weather | 1 = yes, 0 = no |
+| `holiday` | Holiday | 1 = yes, 0 = no |
+
+A factor is used only if it was logged on at least half of the training days
+and actually changed. Otherwise the model uses the price history alone.
+
+**What SARIMAX(p,d,q)(P,D,Q,7) means:**
+
+- **S**easonal: weekly pattern (7 days), e.g. Saturdays higher
+- **AR** (p): today's price depends on recent prices
+- **I** (d): works on price *changes* when prices drift
+- **MA** (q): corrects using recent forecast errors
+- e**X**ogenous: the outside factors above
+
+**Formula:**
+
+    φ(B) Φ(B⁷) (1−B)ᵈ (1−B⁷)ᴰ Yₜ = b₁·fuelₜ + b₂·rainyₜ + b₃·stormyₜ + b₄·holidayₜ + θ(B) Θ(B⁷) εₜ
+
+In plain words: *price today = effect of fuel + rain + storm + holiday + the
+pattern from the last few days + the pattern from the same weekday last week +
+random error.*
+
+`b₁ … b₄` are the coefficients shown with each forecast. For example, b₁ = 2.5
+means +₱2.50/kg for every +₱1/liter of diesel.
+
+**Choosing the model:** `auto_arima` (pmdarima) tries combinations and keeps
+the one with the lowest **AIC** (good fit with as few terms as possible). No
+person tunes it.
+
+**Accuracy:** the last 7 days are hidden and predicted, then compared with the
+real prices:
+
+- **MAPE** = average of |actual − predicted| ÷ actual × 100 (% error)
+- **RMSE** = √(average of (actual − predicted)²) (₱/kg error)
+
+The final model is refit on all days and forecasts with a **95% confidence
+interval**.
+
+**Fallback:** with fewer than **28 days** of prices (or if SARIMAX fails), a
+straight trend line is shown: price = a + b × day.
+
+---
+
+## 2. Recommended price and automatic publishing (vendor suggestions)
+
+**File:** `backend/api/reason_mining.py`
+
+- Vendors suggest a price with a reason, e.g. "Higher fuel price", optionally
+  with a comment in English, Filipino or Cebuano.
+- The reasons are grouped by **text clustering** (TF-IDF + k-means). Words with
+  the same meaning count as one: "krudo" = "diesel" = fuel.
+- **Recommended price** = (1 − weight) × history median + weight × median price
+  of the agreeing vendors.
+- **Weight** = 30% at the minimum number of agreeing vendors, growing to 70% at
+  double the minimum.
+- **Automatic publishing:** when enough vendors (default 100, 60% or more of
+  all suggesters) give the same reason with prices within 15% of each other,
+  the price is published **without waiting for the LGU**. The Administrator
+  sets these numbers in System Configuration.
+
+---
+
+## 3. Fair Price Calculator: Profit Helper
+
+**File:** `src/components/ProfitHelper.jsx` (function `computeProfit`)
+
+| Value | Formula |
+|---|---|
+| Total cost | kilos bought × buying price + ice + transport + stall rent / market fee + helper + plastic bags + electricity / water + other |
+| Kilos you can sell | kilos bought × (1 − expected unsold or spoiled %) |
+| **Cost per kg** (break-even) | total cost ÷ kilos you can sell |
+| **Markup %** | (selling price − cost per kg) ÷ cost per kg × 100 |
+| Margin % | profit ÷ sales × 100 |
+| **Suggested selling price** | cost per kg × (1 + fair markup %), no higher than the LGU price |
+| **Price to suggest to the LGU** | cost per kg × (1 + fair markup %), not capped |
+
+**Markup rating** (limits set by the Administrator in *System Configuration →
+Fair Markup Limits*):
+
+| Markup | Rating |
+|---|---|
+| below 0% | ❌ Below your cost |
+| 0 to 20% | ✅ Fair |
+| 20 to 30% | ⚠ High (explain why) |
+| above 30% | ⛔ Too high |
+
+**Markup vs margin:** a 20% markup on cost equals a 16.7% margin on sales.
+
+**Worked example:** 20 kg at ₱180, ice ₱100, transport ₱120, stall ₱80, 5%
+unsold → total ₱3,900 ÷ 19 kg = **₱205.26/kg** → +20% = ₱246.32 → LGU price
+₱240 → suggested selling price **₱240.00** (markup 16.9%, Fair).
+
+**Basis of the 20% / 30%:** default values until the team's vendor survey. The
+Administrator writes the basis, e.g. "Survey of 25 vendors, Carbon Market",
+and vendors see it under the calculator. Legal context: the Price Act (RA 7581,
+amended by RA 10623) lists fish as a basic necessity and prohibits prices
+"grossly in excess of true worth"; it sets no fixed markup for fresh fish.
+
+**"Use ₱… as my suggested price":** opens *Submit Suggested Price* with the
+cost-based price and a short cost breakdown filled in. The vendor picks a
+reason and submits, so the suggestion is backed by real costs (fair pricing +
+transparency).
+
+---
+
+## 4. Public "Where to buy" (stall numbers)
+
+**File:** `backend/api/views.py` (functions `public_sellers`, `public_seller_counts`)
+and `src/components/FishProfileModal.jsx`
+
+- The public fish details list the vendors in that municipality who sell the
+  fish: **first name, stall number and market** only.
+- Price tiles show "🏪 Sold at N stalls".
+- Data comes from the vendor's registration (market, stall number, fish they
+  sell). Only approved, active, not archived vendors are listed.
+
+---
+
+## 5. Logging out
+
+**File:** `src/App.jsx` (function `handleLogout`)
+
+- Pressing **Logout** now asks "Do you really want to log out?" first, on every
+  dashboard (Administrator, LGU Officer, Fish Vendor).
+- The **automatic logout after being idle** (default 30 minutes,
+  `SESSION_IDLE_MINUTES`) stays on for security, so an unattended computer at
+  the market doesn't stay logged in.
+
+---
+
+## 6. What already runs on its own (automation)
+
+| Task | How it is automated | File |
+|---|---|---|
+| Choosing the forecast model | `auto_arima` picks the best SARIMAX settings by AIC | `forecasting.py` |
+| Re-forecasting when data changes | A saved forecast is reused until prices or factors change, then recomputed | `forecasting.py` (`data_signature`) |
+| Publishing prices when vendors agree | Published automatically, no LGU step | `reason_mining.py` (`auto_publish`) |
+| Grouping vendor reasons | Text clustering, in 3 languages | `reason_mining.py` |
+| Recommended price | History + agreeing vendors, computed automatically | `reason_mining.py` |
+| Flagging unusual prices | Learned anomaly detection | `insights.py` |
+| Archiving unused vendor accounts | After 5 years without login, checked once a day | `archiving.py` |
+| Clearing old notifications | Removed automatically after a set number of days | Vendor dashboard |
+| Suggested selling price for vendors | Computed from their own costs | `ProfitHelper.jsx` |
+| Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
