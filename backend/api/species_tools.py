@@ -8,6 +8,7 @@ in views and in data migrations (which use historical models).
 
 import re
 import unicodedata
+from functools import lru_cache
 from django.db.models import Q
 
 
@@ -290,71 +291,253 @@ NON_FISH_KINDS = {
                     "beef", "baka", "rice", "bugas", "vegetable", "vegetables", "gulay", "ice", "yelo"},
 }
 
-# NOTE: genus (first word of a scientific name) of sea products that are not
-# fish. "Balisa" (Lamarcka ventricosa, an ark clam) has no not-fish word in
-# its name, but its scientific name shows it is a shellfish.
-NON_FISH_GENERA = {
-    "shrimp or prawn": {"penaeus", "metapenaeus", "litopenaeus", "fenneropenaeus", "marsupenaeus", "parapenaeopsis",
-                        "macrobrachium", "acetes", "squilla", "harpiosquilla", "oratosquilla", "lysiosquilla", "odontodactylus"},
-    "crab or lobster": {"scylla", "portunus", "charybdis", "ranina", "thalamita", "sesarma", "episesarma", "cardisoma",
-                        "birgus", "panulirus", "thenus", "ibacus", "homarus", "limulus", "tachypleus", "carcinoscorpius"},
-    "squid or octopus": {"loligo", "uroteuthis", "photololigo", "sepioteuthis", "sepia", "sepiella", "octopus",
-                         "amphioctopus", "cistopus", "thysanoteuthis", "nautilus"},
-    "shellfish": {"perna", "mytilus", "modiolus", "crassostrea", "saccostrea", "magallana", "ostrea", "anadara",
-                  "tegillarca", "arca", "lamarcka", "barbatia", "paphia", "meretrix", "venerupis", "katelysia",
-                  "gafrarium", "mercenaria", "tridacna", "hippopus", "placuna", "amusium", "pecten", "pinna", "atrina",
-                  "polymesoda", "geloina", "batissa", "corbicula", "donax", "haliotis", "trochus", "tectus", "turbo",
-                  "strombus", "conomurex", "lambis", "cerithidea", "telescopium", "terebralia", "nerita", "pomacea",
-                  "pila", "babylonia", "chicoreus", "cypraea", "monetaria"},
-    "seaweed or other sea product": {"tripneustes", "diadema", "echinometra", "holothuria", "stichopus", "bohadschia",
-                                     "actinopyga", "thelenota", "eucheuma", "kappaphycus", "caulerpa", "gracilaria",
-                                     "halymenia", "sargassum", "ulva", "codium", "rhopilema", "aurelia", "lobophytum"},
-    "not seafood": {"chelonia", "eretmochelys", "rana", "hoplobatrachus", "fejervarya", "gallus", "sus", "bos"},
+# ---------------------------------------------------------------------------
+# NOTE: SCIENTIFIC NAMES DECIDE FIRST.
+# Local names are tricky (one fish has many spellings, and some fish have
+# names that look like shellfish words), but a scientific name is the same
+# everywhere. Its first word is the GENUS ("Penaeus monodon" -> Penaeus), and
+# every genus belongs to one group of animals. So the system checks:
+#   1. genus / family / group in NON_FISH_TAXA  -> not a fish (e.g. Lamarcka = ark clam)
+#   2. genus / family / group in FISH_TAXA      -> a fish, even if the local
+#      name looks like a not-fish word
+#   3. no scientific name, or an unknown one   -> fall back to the name checks
+# Small typos in the scientific name are allowed ("Peneaus" -> Penaeus).
+# Everything is built in (no internet needed) and the lists are read once.
+# ---------------------------------------------------------------------------
+
+# Genera (first word), families (end in -idae) and larger groups of animals
+# and plants that are NOT fish, grouped by what they are.
+NON_FISH_TAXA = {
+    "shrimp or prawn": {
+        "penaeus", "metapenaeus", "litopenaeus", "fenneropenaeus", "marsupenaeus", "melicertus", "farfantepenaeus",
+        "parapenaeopsis", "parapenaeus", "trachypenaeus", "trachysalambria", "solenocera", "macrobrachium", "palaemon",
+        "exopalaemon", "acetes", "sergestes", "caridina", "neocaridina", "atyopsis", "heterocarpus", "plesionika",
+        "squilla", "harpiosquilla", "oratosquilla", "miyakella", "lysiosquilla", "lysiosquillina", "odontodactylus",
+        "penaeidae", "palaemonidae", "sergestidae", "atyidae", "solenoceridae", "squillidae", "stomatopoda",
+        "caridea", "dendrobranchiata",
+    },
+    "crab or lobster": {
+        "scylla", "portunus", "charybdis", "thalamita", "callinectes", "podophthalmus", "ranina", "sesarma",
+        "episesarma", "parasesarma", "cardisoma", "discoplax", "birgus", "coenobita", "ocypode", "uca", "varuna",
+        "matuta", "calappa", "lophozozymus", "atergatis", "zosimus", "eriphia", "menippe", "panulirus", "thenus",
+        "ibacus", "scyllarides", "parribacus", "homarus", "nephrops", "metanephrops", "cherax", "procambarus",
+        "limulus", "tachypleus", "carcinoscorpius",
+        "portunidae", "raninidae", "sesarmidae", "gecarcinidae", "ocypodidae", "palinuridae", "scyllaridae",
+        "nephropidae", "xanthidae", "coenobitidae", "limulidae", "brachyura", "anomura", "achelata", "astacidea",
+        "decapoda", "malacostraca", "crustacea", "xiphosura",
+    },
+    "squid or octopus": {
+        "loligo", "uroteuthis", "photololigo", "sepioteuthis", "doryteuthis", "loliolus", "todarodes", "ommastrephes",
+        "sthenoteuthis", "dosidicus", "thysanoteuthis", "sepia", "sepiella", "metasepia", "euprymna", "idiosepius",
+        "octopus", "amphioctopus", "callistoctopus", "abdopus", "cistopus", "hapalochlaena", "nautilus",
+        "loliginidae", "ommastrephidae", "sepiidae", "sepiolidae", "octopodidae", "nautilidae", "thysanoteuthidae",
+        "cephalopoda", "teuthida", "octopoda", "sepiida",
+    },
+    "shellfish": {
+        # mussels, oysters, clams, scallops, cockles
+        "perna", "mytilus", "modiolus", "septifer", "crassostrea", "saccostrea", "magallana", "ostrea", "isognomon",
+        "pinctada", "anadara", "tegillarca", "arca", "lamarcka", "barbatia", "trisidos", "paphia", "meretrix",
+        "venerupis", "ruditapes", "katelysia", "gafrarium", "mercenaria", "periglypta", "tapes", "marcia", "tridacna",
+        "hippopus", "placuna", "amusium", "ylistrum", "pecten", "mimachlamys", "chlamys", "pinna", "atrina",
+        "polymesoda", "geloina", "batissa", "corbicula", "donax", "tellina", "solen", "siliqua", "fragum", "vasticardium",
+        "anomalocardia", "mactra", "spondylus",
+        # snails, abalone, conches, sea shells
+        "haliotis", "trochus", "tectus", "rochia", "turbo", "lunella", "strombus", "conomurex", "canarium", "lambis",
+        "cerithidea", "telescopium", "terebralia", "nerita", "neritina", "pomacea", "pila", "babylonia", "chicoreus",
+        "murex", "cypraea", "monetaria", "mauritia", "conus", "melo", "cymbiola", "tonna", "charonia", "cassis",
+        "bufonaria", "littoraria", "planaxis", "vittina", "thiara", "melanoides", "tarebia", "achatina", "lissachatina",
+        "mytilidae", "ostreidae", "arcidae", "veneridae", "tridacnidae", "cardiidae", "pectinidae", "pinnidae",
+        "placunidae", "cyrenidae", "corbiculidae", "donacidae", "tellinidae", "solenidae", "mactridae", "pteriidae",
+        "haliotidae", "trochidae", "tegulidae", "turbinidae", "strombidae", "potamididae", "neritidae", "ampullariidae",
+        "babyloniidae", "muricidae", "cypraeidae", "conidae", "volutidae", "tonnidae", "thiaridae", "achatinidae",
+        "bivalvia", "gastropoda", "mollusca", "polyplacophora", "chiton",
+    },
+    "sea urchin, sea cucumber or jellyfish": {
+        "tripneustes", "diadema", "echinometra", "echinothrix", "salmacis", "holothuria", "stichopus", "bohadschia",
+        "actinopyga", "thelenota", "pearsonothuria", "acanthaster", "protoreaster", "rhopilema", "aurelia", "catostylus",
+        "lobonema", "toxopneustidae", "diadematidae", "holothuriidae", "stichopodidae", "echinoidea", "holothuroidea",
+        "asteroidea", "echinodermata", "scyphozoa", "cnidaria", "porifera", "ascidiacea", "sipunculus", "sipuncula",
+    },
+    "seaweed": {
+        "eucheuma", "kappaphycus", "caulerpa", "gracilaria", "gracilariopsis", "halymenia", "sargassum", "ulva",
+        "enteromorpha", "codium", "porphyra", "pyropia", "betaphycus", "gelidiella", "gelidium", "hypnea", "acanthophora",
+        "laurencia", "padina", "turbinaria", "spirulina", "arthrospira",
+        "rhodophyta", "chlorophyta", "phaeophyceae", "ochrophyta", "caulerpaceae", "solieriaceae", "gracilariaceae",
+    },
+    "not seafood": {
+        "chelonia", "eretmochelys", "lepidochelys", "caretta", "dermochelys", "pelodiscus", "cuora", "rana",
+        "hoplobatrachus", "fejervarya", "rhinella", "lithobates", "crocodylus", "gallus", "anas", "sus", "bos",
+        "bubalus", "capra", "oryza", "testudines", "anura", "amphibia", "reptilia", "aves", "mammalia",
+    },
 }
+
+# Genera, families and groups of fish (bony fish, sharks and rays) commonly
+# sold in Philippine markets. A scientific name found here is a fish.
+FISH_TAXA = {
+    "chanos", "oreochromis", "tilapia", "coptodon", "sarotherodon", "decapterus", "auxis", "rastrelliger", "sardinella",
+    "amblygaster", "sardinops", "selar", "selaroides", "stolephorus", "encrasicholina", "thryssa", "setipinna", "coilia",
+    "epinephelus", "plectropomus", "cephalopholis", "variola", "cromileptes", "anyperodon", "lutjanus", "pristipomoides",
+    "etelis", "aprion", "aphareus", "pinjalo", "symphorus", "thunnus", "katsuwonus", "euthynnus", "sarda",
+    "gymnosarda", "scomberomorus", "scomber", "acanthocybium", "siganus", "caesio", "pterocaesio", "leiognathus",
+    "gazza", "secutor", "equulites", "eubleekeria", "photopectoralis", "nuchequula", "caranx", "carangoides",
+    "gnathanodon", "alepes", "atule", "megalaspis", "scomberoides", "seriola", "seriolina", "elagatis", "naucrates",
+    "trachinotus", "alectis", "uraspis", "ulua", "parastromateus", "nemipterus", "scolopsis", "pentapodus",
+    "trichiurus", "lepturacanthus", "eupleurogrammus", "clarias", "channa", "mene", "scatophagus", "selenotoca",
+    "acanthurus", "naso", "ctenochaetus", "zebrasoma", "scarus", "chlorurus", "hipposcarus", "bolbometopon",
+    "cheilinus", "choerodon", "coryphaena", "mugil", "planiliza", "chelon", "crenimugil", "moolgarda", "osteomugil",
+    "liza", "valamugil", "ellochelon", "ablennes", "tylosurus", "strongylura", "hemiramphus", "hyporhamphus",
+    "zenarchopterus", "cypselurus", "cheilopogon", "exocoetus", "hirundichthys", "monodactylus", "sphyraena",
+    "lethrinus", "gymnocranius", "monotaxis", "plectorhinchus", "pomadasys", "diagramma", "gerres", "sillago",
+    "upeneus", "parupeneus", "mulloidichthys", "priacanthus", "psettodes", "cynoglossus", "paraplagusia",
+    "pseudorhombus", "platycephalus", "terapon", "leiopotherapon", "kuhlia", "lates", "psammoperca", "elops",
+    "megalops", "albula", "arius", "netuma", "plicofollis", "plotosus", "anguilla", "muraenesox", "gymnothorax",
+    "chirocentrus", "dussumieria", "spratelloides", "herklotsichthys", "escualosa", "tenualosa", "nematalosa",
+    "anodontostoma", "ilisha", "pellona", "opisthopterus", "ambassis", "glossogobius", "sicyopterus", "gobiopterus",
+    "rhabdosargus", "acanthopagrus", "argyrops", "polydactylus", "eleutheronema", "johnius", "otolithes", "nibea",
+    "pennahia", "drepane", "platax", "lobotes", "rachycentron", "istiophorus", "makaira", "xiphias", "kajikia",
+    "istiompax", "arothron", "lagocephalus", "abalistes", "balistoides", "sufflamen", "pseudobalistes", "zanclus",
+    "pempheris", "apogon", "pterois", "synanceia", "scorpaenopsis", "saurida", "trachinocephalus", "harpadon",
+    "fistularia", "pampus", "stromateus", "ariomma", "kyphosus", "cyprinus", "carassius", "hypophthalmichthys",
+    "ctenopharyngodon", "puntius", "barbonymus", "anabas", "trichogaster", "trichopodus", "pangasius",
+    "pangasianodon", "mystus", "oxyeleotris", "butis", "carcharhinus", "sphyrna", "rhizoprionodon", "galeocerdo",
+    "chiloscyllium", "stegostoma", "rhynchobatus", "neotrygon", "himantura", "pateobatis", "maculabatis", "taeniura",
+    "aetobatus", "mobula", "rhina", "glaucostegus", "dasyatis",
+    # families and larger groups
+    "chanidae", "cichlidae", "carangidae", "scombridae", "clupeidae", "engraulidae", "serranidae", "epinephelidae",
+    "lutjanidae", "siganidae", "caesionidae", "leiognathidae", "nemipteridae", "trichiuridae", "clariidae",
+    "channidae", "acanthuridae", "scaridae", "labridae", "mugilidae", "belonidae", "hemiramphidae", "exocoetidae",
+    "lethrinidae", "haemulidae", "mullidae", "sphyraenidae", "gerreidae", "sillaginidae", "latidae", "ariidae",
+    "anguillidae", "sciaenidae", "polynemidae", "stromateidae", "cyprinidae", "pangasiidae", "carcharhinidae",
+    "dasyatidae", "actinopterygii", "teleostei", "osteichthyes", "chondrichthyes", "elasmobranchii", "pisces",
+}
+
+# Words in a scientific name that are not genus names.
+_NOT_TAXON_WORDS = {"spp", "sp", "ssp", "subsp", "var", "cf", "aff", "formerly", "syn", "and", "or", "family",
+                    "genus", "species", "group", "complex", "unidentified", "mixed", "the", "of", "sa", "ug", "ng"}
+_NON_FISH_TAXON_KIND = {taxon: kind for kind, group in NON_FISH_TAXA.items() for taxon in group}
+_ALL_TAXA = {**{t: ("fish", None) for t in FISH_TAXA}, **{t: ("not fish", k) for t, k in _NON_FISH_TAXON_KIND.items()}}
+
+# Old name kept for code that imports it.
+NON_FISH_GENERA = NON_FISH_TAXA
 
 # Words this similar (after the spelling rules) count as another spelling of a
 # not-fish word, e.g. "Aninikad" for "aninicad" or "Tahung" for "tahong".
 NON_FISH_SIMILAR_RATIO = 0.86
+
+# Spelling keys of the not-fish words, worked out once.
+_NON_FISH_SPELLINGS = [(known, spelling_key(known), kind)
+                       for kind, group in NON_FISH_KINDS.items() for known in group if len(known) >= 5]
+
+
+def _plain_words(text):
+    return re.findall(r"[a-z]+", unicodedata.normalize("NFKD", str(text or "")).lower())
+
+
+@lru_cache(maxsize=2048)
+def taxon_group(scientific_name):
+    """
+    What a scientific name says the item is.
+
+    NOTE: returns ("fish" | "not fish", kind, matched word, typo_of) or None
+    when the scientific name is blank or not in the built-in lists. Every
+    word is looked at (genus, family, and "formerly ..." names); words like
+    "spp." are skipped. A genus of 5+ letters that is a close typo of exactly
+    one known name also counts: at most 1 letter change for 5-7 letters,
+    2 for longer names (see typo_distance).
+    """
+    # The genus is the first word; other capitalised words are families,
+    # groups or older genus names ("Lamarcka ventricosa (formerly Arca ventricosa)").
+    # Lower-case words after the genus are species names and are not used
+    # ("Siganus canaliculatus"), so they can never match a genus by accident.
+    tokens = re.findall(r"[A-Za-z]+", unicodedata.normalize("NFKD", str(scientific_name or "")))
+    tokens = [t for t in tokens if len(t) >= 3 and t.lower() not in _NOT_TAXON_WORDS]
+    words = [t.lower() for i, t in enumerate(tokens) if i == 0 or t[0].isupper()]
+    if not words:
+        return None
+    # Exact names first; a not-fish word wins over a fish word ("Arca" in "... (formerly Arca ...)").
+    exact = [(w, _ALL_TAXA[w]) for w in words if w in _ALL_TAXA]
+    for word, (group, kind) in exact:
+        if group == "not fish":
+            return ("not fish", kind, word, None)
+    if exact:
+        return ("fish", None, exact[0][0], None)
+    # Then typos, only for the genus (the first word): "Peneaus monodon".
+    genus = words[0]
+    if len(genus) >= 5:
+        allowed = 1 if len(genus) <= 7 else 2
+        close = [(typo_distance(genus, taxon, allowed), taxon) for taxon in _ALL_TAXA if abs(len(taxon) - len(genus)) <= allowed]
+        close = sorted((d, t) for d, t in close if d <= allowed)
+        # Only when exactly one known name is that close (no guessing between two).
+        if close and (len(close) == 1 or close[1][0] > close[0][0]):
+            group, kind = _ALL_TAXA[close[0][1]]
+            return (group, kind, genus, close[0][1])
+    return None
+
+
+def typo_distance(a, b, limit=2):
+    """
+    NOTE: number of single-letter changes (add, remove, replace, or swap two
+    letters side by side) that turn a into b; stops early above `limit`.
+    "peneaus" -> "penaeus" is 1 (one swap). Used to read a mistyped genus.
+    """
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    prev2, prev = None, list(range(len(b) + 1))
+    for i in range(1, len(a) + 1):
+        cur = [i] + [0] * len(b)
+        for j in range(1, len(b) + 1):
+            cost = 0 if a[i - 1] == b[j - 1] else 1
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost)
+            if prev2 is not None and i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        if min(cur) > limit:
+            return limit + 1
+        prev2, prev = prev, cur
+    return prev[-1]
 
 
 def non_fish_reason(name, scientific_name=""):
     """
     Why this item looks like it is not a fish, or None when it looks like a fish.
 
-    NOTE: three checks, in order:
-      1. a word of the name is a not-fish word ("Pusit" -> squid or octopus);
-      2. a word of the name is another spelling of a not-fish word
-         ("Aninikad" -> spelled like "aninicad"); words of 5+ letters only,
-         compared with spelling_key() and SequenceMatcher (ratio >= 0.86);
-      3. the scientific name is a not-fish genus ("Lamarcka ventricosa" -> shellfish).
+    NOTE: checks, in order:
+      1. the SCIENTIFIC NAME (see taxon_group): a not-fish genus or family
+         -> not a fish; a fish genus or family -> a fish (stop here, even if
+         the local name looks like a not-fish word);
+      2. a word of the name, or of the scientific-name field, is a not-fish
+         word ("Pusit" -> squid or octopus; "Shrimp" typed as the scientific name);
+      3. a word of the name is another spelling of a not-fish word
+         ("Aninikad" -> spelled like "aninicad"); words of 5+ letters,
+         compared with spelling_key() and SequenceMatcher (ratio >= 0.86).
+         Skipped for known fish (e.g. "Haluan", a fish, looks like "halaan", a clam).
     Returns {"kind": ..., "why": ...}. The import still uses is_non_fish()
     (exact words only), so a real fish is never skipped by a guess.
     """
     from difflib import SequenceMatcher
-    words = re.findall(r"[a-z]+", unicodedata.normalize("NFKD", str(name or "")).lower())
-    for word in words:
-        for kind, group in NON_FISH_KINDS.items():
-            if word in group:
-                return {"kind": kind, "why": f'The name has "{word}" ({kind}).'}
-    # NOTE: the spelling guess (check 2) is skipped for a known fish (e.g.
-    # "Haluan", a fish, looks like "halaan", a clam) and for an item whose
-    # scientific name is already filled in with a fish genus.
-    genera = re.findall(r"\b([A-Z][a-z]+)\b", unicodedata.normalize("NFKD", str(scientific_name or "")))
-    all_genera = set().union(*NON_FISH_GENERA.values())
-    identified_fish = bool(genera) and not any(g.lower() in all_genera for g in genera)
+    found = taxon_group(scientific_name)
+    if found:
+        group, kind, word, typo_of = found
+        if group == "fish":
+            return None
+        shown = (typo_of or word).capitalize()
+        typo = f' ("{word.capitalize()}" looks like a typo of {shown})' if typo_of else ""
+        return {"kind": kind, "why": f"The scientific name {shown} is a {kind}, not a fish{typo}."}
+
+    words = _plain_words(name)
+    for source, source_words in (("name", words), ("scientific name", _plain_words(scientific_name))):
+        for word in source_words:
+            for kind, group in NON_FISH_KINDS.items():
+                if word in group:
+                    return {"kind": kind, "why": f'The {source} has "{word}" ({kind}).'}
+
     known_fish = name_key(name) in KNOWN_SCIENTIFIC_NAMES or any(spelling_key(name) == spelling_key(n) for n, _ in KNOWN_FISH)
-    for word in ([] if identified_fish or known_fish else words):
+    if known_fish:
+        return None
+    for word in words:
         if len(word) < 5:
             continue
         folded = spelling_key(word)
-        for kind, group in NON_FISH_KINDS.items():
-            for known in group:
-                if len(known) >= 5 and (folded == spelling_key(known) or
-                                        SequenceMatcher(None, folded, spelling_key(known)).ratio() >= NON_FISH_SIMILAR_RATIO):
-                    return {"kind": kind, "why": f'"{word.capitalize()}" is spelled like "{known}" ({kind}).'}
-    # Capitalised words of the scientific name are genus names ("Lamarcka ventricosa (formerly Arca ventricosa)").
-    for genus in genera:
-        for kind, group in NON_FISH_GENERA.items():
-            if genus.lower() in group:
-                return {"kind": kind, "why": f"The scientific name {genus} is a {kind}, not a fish."}
+        for known, known_key, kind in _NON_FISH_SPELLINGS:
+            if folded == known_key or SequenceMatcher(None, folded, known_key).ratio() >= NON_FISH_SIMILAR_RATIO:
+                return {"kind": kind, "why": f'"{word.capitalize()}" is spelled like "{known}" ({kind}).'}
     return None
