@@ -10,9 +10,10 @@ import { CheckCard, CheckModal, FishPicker, toFish } from "./CatalogCheck.jsx";
  * squid, shrimp, crabs, shellfish, seaweed... are removed with their prices.
  *
  * NOTE: how items are found (backend: non_fish_reason() in species_tools.py):
- *   1. a not-fish word in the name ("Pusit" = squid);
- *   2. another spelling of such a word ("Aninikad" for "aninicad");
- *   3. a not-fish scientific name ("Lamarcka ventricosa" = ark clam).
+ *   1. the scientific name first: its genus shows the group of animals
+ *      ("Lamarcka ventricosa" = ark clam -> not fish; "Siganus" -> fish);
+ *   2. if there is no known scientific name: a not-fish word in the name
+ *      ("Pusit" = squid), or another spelling of one ("Aninikad").
  * The officer can also add any item by hand (search box), untick what to keep,
  * or press "It's a fish" so a real fish is never listed again.
  *
@@ -160,8 +161,10 @@ export default function NonFishItems({ notify, species = [], refreshKey, onRemov
             )}
           </div>
           <p className="check-help">
-            Found from the name (e.g. <i>pusit</i>, <i>hipon</i>), another spelling of it (e.g. <i>Aninikad</i>),
-            or the scientific name (e.g. <i>Lamarcka</i> is an ark clam). Wrong? Press <b>It's a fish</b> and it won't be listed again.
+            Checked first by the <b>scientific name</b>: its first word (the genus) shows the group of animals,
+            e.g. <i>Lamarcka</i> is an ark clam and <i>Penaeus</i> a shrimp; a fish genus is never listed. Without a known
+            scientific name, the local name is checked (e.g. <i>pusit</i>, or another spelling such as <i>Aninikad</i>).
+            Wrong? Press <b>It's a fish</b> and it won't be listed again.
           </p>
           {found.length ? <ul className="check-list">{found.map(row)}</ul>
             : <div className="check-empty"><Icon name="checkmark" size={18} />Every name looks like a fish.</div>}

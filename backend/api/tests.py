@@ -3215,6 +3215,25 @@ class HistoryNotificationNonFishTests(StallSampleTests):
         self.assertEqual(rows["Balisa"]["kind"], "shellfish")
         self.assertIn("aninicad", rows["Aninikad"]["why"])
 
+    def test_scientific_name_decides_first(self):
+        """NOTE: the scientific name is checked first: genus -> group of animals."""
+        from api.species_tools import non_fish_reason
+        # Not fish, from the genus (any capitals), a family, or a typo of a genus.
+        self.assertEqual(non_fish_reason("Sugpo", "Penaeus monodon")["kind"], "shrimp or prawn")
+        self.assertEqual(non_fish_reason("Kasag", "portunus pelagicus")["kind"], "crab or lobster")
+        self.assertEqual(non_fish_reason("Lato", "Caulerpa lentillifera")["kind"], "seaweed")
+        self.assertEqual(non_fish_reason("Saang", "Strombidae")["kind"], "shellfish")
+        self.assertIn("typo", non_fish_reason("Tiger prawn", "Peneaus monodon")["why"])
+        # A fish genus means a fish, even when the local name looks like a not-fish word.
+        self.assertIsNone(non_fish_reason("Pusit-pusit", "Sardinella fimbriata"))
+        self.assertIsNone(non_fish_reason("Danggit", "Siganus canaliculatus"))
+        self.assertIsNone(non_fish_reason("Lapu-lapu", "Epinefelus coioides"))  # typo of a fish genus
+        # A species name (second word) never counts as a genus: "rana" is a frog genus.
+        self.assertIsNone(non_fish_reason("Bulgan", "Lutjanus rana"))
+        # No or unknown scientific name: the name checks still work.
+        self.assertEqual(non_fish_reason("Pusit", "")["kind"], "squid or octopus")
+        self.assertIsNone(non_fish_reason("Atan", "Unknownus sample"))
+
     def test_its_a_fish_hides_an_item_from_the_check(self):
         item = FishSpecies.objects.create(name="Aninikad")
         done = self.client.post(f"/api/fish-species/{item.pk}/confirm-fish/", {"fish": True}, format="json")

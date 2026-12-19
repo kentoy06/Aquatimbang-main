@@ -229,21 +229,44 @@ for prices stays correct and up to date → better market information.
 On the Fish Species page there are now two cards, **Not fish** and
 **Duplicate names**. Each opens its own pop-up, like the Edit Fish pop-up.
 
-**Not fish: how items are found.** AquaTimbang tracks fish only. An item is
-listed when one of these is true (checked in this order):
-1. A word of the name is a not-fish word, e.g. *pusit* (squid), *hipon*
-   (shrimp), *tahong* (mussel). The list covers English, Filipino and Cebuano.
-2. A word of the name is **another spelling** of a not-fish word, e.g.
-   *Aninikad* for *aninicad*. The words are compared after the spelling rules
-   (o = u, e = i, ao = aw, double letters count once). Formula:
+**Not fish: how items are found.** AquaTimbang tracks fish only. Local names
+are tricky (one fish has many spellings, and some fish have names that look
+like shellfish words), but a **scientific name is the same everywhere**. So the
+scientific name is checked first (`taxon_group()` in `species_tools.py`):
+
+1. **Scientific name.** Its first word is the **genus** (e.g. *Penaeus* in
+   *Penaeus monodon*), and every genus belongs to one group of animals. The
+   system has a built-in list (no internet needed):
+   - `NON_FISH_TAXA`: genera, families (ending in *-idae*) and groups that are
+     not fish, e.g. *Lamarcka* (ark clam, for *Balisa*), *Penaeus* (shrimp),
+     *Scylla* (mud crab), *Uroteuthis* (squid), *Caulerpa* (seaweed, *lato*),
+     *Holothuria* (sea cucumber), *Bivalvia* (all clams and oysters).
+     → **not a fish**.
+   - `FISH_TAXA`: genera and families of fish sold in Philippine markets,
+     e.g. *Siganus* (danggit), *Epinephelus* (lapu-lapu), *Chanos* (bangus).
+     → **a fish**, even if its local name looks like a not-fish word.
+   - Small typos are allowed: *Peneaus* is read as *Penaeus*. Rule: at most 1
+     letter change (add, remove, replace, or swap two letters side by side)
+     for a genus of 5–7 letters, 2 for longer ones, and only when one known
+     name is clearly the closest.
+   - Only the genus and capitalised names count. The species name (the
+     lower-case second word) is ignored, so *Lutjanus rana* (a snapper) is not
+     mistaken for *Rana* (a frog).
+2. **No scientific name, or an unknown one:** the local name is checked. A
+   word of the name is a not-fish word, e.g. *pusit* (squid), *hipon* (shrimp),
+   *tahong* (mussel), in English, Filipino and Cebuano.
+3. **Another spelling** of a not-fish word, e.g. *Aninikad* for *aninicad*.
+   The words are compared after the spelling rules (o = u, e = i, ao = aw,
+   double letters count once). Formula:
    `similarity = SequenceMatcher(word, not-fish word).ratio()`, listed when
    `similarity ≥ 0.86`, for words of 5 letters or more. Known fish (e.g.
-   *Haluan*, which looks like *halaan*, a clam) and fish whose scientific name
-   is already a fish genus are skipped.
-3. The **scientific name** is a not-fish genus, e.g. *Lamarcka ventricosa*
-   (ark clam) for *Balisa*, *Penaeus* (shrimp), *Scylla* (mud crab).
+   *Haluan*, which looks like *halaan*, a clam) are skipped.
 
-Before, only check 1 existed, which is why only one item was found.
+**Tip for the LGU:** fill in the scientific name of each item. It is the most
+reliable way for the system to tell a fish from shellfish, crabs, squid or
+seaweed. Speed: about 0.25 ms per item, so all fish are checked at once.
+
+Before, only the exact words in the name were checked, which is why only one item was found.
 
 **What the officer can do:**
 - Untick an item to keep it this time, or press **It's a fish** to keep it
