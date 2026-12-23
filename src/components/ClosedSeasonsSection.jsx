@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { askConfirm } from "./ConfirmDialog.jsx";
 import { deleteClosedSeason, listClosedSeasons, listFishSpecies, saveClosedSeason } from "../api/forecast.js";
 import PagedTable from "./PagedTable.jsx";
+import FishMultiSelect from "./FishMultiSelect.jsx";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -130,21 +131,13 @@ export default function ClosedSeasonsSection({ notify }) {
           <MonthDay label="Ends" idPrefix="season-end" month={form.end_month} day={form.end_day} onMonth={(v) => update("end_month", v)} onDay={(v) => update("end_day", v)} />
         </div>
         <div className="form-group">
-          <label>Fish Covered</label>
-          <div className="season-fish">
-            {species.length === 0 && <span className="season-sub">No fish species yet.</span>}
-            {species.map((fish) => (
-              <button
-                type="button"
-                key={fish.id}
-                className={`season-chip${form.species.includes(fish.id) ? " on" : ""}`}
-                aria-pressed={form.species.includes(fish.id)}
-                onClick={() => toggleFish(fish.id)}
-              >
-                {form.species.includes(fish.id) ? "✓ " : ""}{fish.name}
-              </button>
-            ))}
-          </div>
+          <label htmlFor="season-fish">Fish Covered</label>
+          {/* NOTE: a searchable dropdown instead of one button per fish, so a
+              long fish list no longer stretches the card. */}
+          {species.length === 0
+            ? <span className="season-sub">No fish species yet.</span>
+            : <FishMultiSelect fish={species} selected={form.species} onToggle={toggleFish} id="season-fish"
+                placeholder="Select the fish covered" listLabel="Fish covered" compact />}
         </div>
         <div className="form-group"><label htmlFor="season-source">Source (optional)</label>
           <input id="season-source" maxLength={200} value={form.source} placeholder="e.g. BFAR Fisheries Administrative Order" onChange={(e) => update("source", e.target.value)} />
@@ -180,7 +173,15 @@ export default function ClosedSeasonsSection({ notify }) {
                 <tr key={s.id}>
                   <td><strong>{s.area}</strong><div className="season-sub">{s.name}</div></td>
                   <td style={{ whiteSpace: "nowrap" }}>{dates(s)}</td>
-                  <td>{s.species_names.join(", ") || "—"}</td>
+                  {/* NOTE: first 2 fish, then "+N more"; all names show on hover. */}
+                  <td title={s.species_names.join(", ")}>
+                    {s.species_names.length === 0 ? "—" : (
+                      <span className="season-fish-cell">
+                        {s.species_names.slice(0, 2).map((n) => <span key={n} className="season-fish-tag">{n}</span>)}
+                        {s.species_names.length > 2 && <span className="season-fish-more">+{s.species_names.length - 2} more</span>}
+                      </span>
+                    )}
+                  </td>
                   <td>
                     {!s.is_active ? <span className="badge inactive">Off</span>
                       : covers(s, today) ? <span className="badge pending" style={{ whiteSpace: "nowrap" }}>In effect now</span>

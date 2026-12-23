@@ -19,6 +19,22 @@ Website: https://aquatimbang.pages.dev
 
 ---
 
+## 👥 Every account (Fish Vendor, LGU Officer, Administrator)
+
+**Login form:**
+- **Remember me for 7 days** check box: the username fills in by itself next time
+
+**⚙ Settings** (very bottom of the side menu, under Logout):
+- Dark theme, Text size (Normal / Large / Extra large), High contrast, Reset to default
+
+**My Profile / Admin Profile** (side menu):
+- Completion shown as a circle with the percentage
+- After a change: "You have unsaved changes" bar with **Save Changes** / **Undo changes**
+
+**Top right profile picture:** white and aqua ring, so a photo with a white background stands out
+
+---
+
 ## 🐟 Fish Vendor account
 
 **Fair Price Calculator** (side menu, under TOOLS):
@@ -77,6 +93,15 @@ The same **Not fish** and **Duplicate names** cards and pop-ups are at the top.
 
 **External Factors** (side menu, under MONITORING):
 - Same as the LGU page: "Update now" and the Auto badges
+- **Add Closed Fishing Season → Fish Covered**: a searchable dropdown (chosen fish as small chips); the seasons table shows 2 fish and "+N more"
+
+**User Management** (side menu): tabs are **All Users**, **Inactive**, then **Pending Approval** last (opens on All Users)
+
+**Fish Species** (side menu): long descriptions are cut to 2 lines (full text on hover or in View); shorter card text
+
+**Municipality & Market** (side menu): "+ Add Municipality" and "+ Add Market" line up
+
+**Market Insights** (side menu): the **Market Insights** / **Data Monitoring** tabs look like buttons (same on every page with tabs)
 
 **↪ Logout:**
 - Asks for confirmation.

@@ -212,26 +212,33 @@ export function ProfileProgress({ profile, compact = false, onOpen }) {
       </div>
     );
   }
+  // NOTE: the percentage is drawn as a circle (ring). The coloured part of
+  // the ring is percent / 100 of the full circle:
+  //   circumference = 2 x pi x r;  coloured length = circumference x percent / 100
+  const r = 42;
+  const circumference = 2 * Math.PI * r;
   return (
-    <div className={`config-card profile-progress${complete ? " is-complete" : ""}`}>
-      <div className="profile-progress-head">
-        <div>
-          <h3>{complete ? "Your profile is complete" : "Complete your profile"}</h3>
-          <p>{complete ? "Thank you. Complete details help the LGU verify and contact you." : `${done} of ${total} details filled in.`}</p>
-        </div>
-        <strong className="profile-progress-percent">{percent}%</strong>
+    <div className={`config-card profile-progress profile-progress-ring${complete ? " is-complete" : ""}`}>
+      <div className="profile-ring" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completion">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle className="profile-ring-track" cx="50" cy="50" r={r} />
+          <circle className="profile-ring-value" cx="50" cy="50" r={r}
+            strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)} />
+        </svg>
+        <strong>{percent}%</strong>
       </div>
-      <div className="profile-meter" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completion">
-        <span style={{ width: `${percent}%` }} />
+      <div className="profile-ring-text">
+        <h3>{complete ? "Your profile is complete" : "Complete your profile"}</h3>
+        <p>{complete ? "Thank you. Complete details help the LGU verify and contact you." : `${done} of ${total} details filled in.`}</p>
+        {!complete && (
+          <div className="profile-missing">
+            <span>Still missing:</span>
+            {missing.map((m) => (
+              <button type="button" key={m.key} className="profile-missing-chip" onClick={() => focus(m.key)}>+ {m.label}</button>
+            ))}
+          </div>
+        )}
       </div>
-      {!complete && (
-        <div className="profile-missing">
-          <span>Still missing:</span>
-          {missing.map((m) => (
-            <button type="button" key={m.key} className="profile-missing-chip" onClick={() => focus(m.key)}>+ {m.label}</button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -241,13 +248,14 @@ function AccountProfile({ account, notify, description = "Manage your account de
   const photo = useProtectedImage(profile?.has_photo ? `/auth/me/photo/?v=${encodeURIComponent(profile.photo_version || "")}` : "");
   const { activity, loading: activityLoading, error: activityError } = useMyActivity();
   const [draft, setDraft] = useState(null);
+  const [savedDraft, setSavedDraft] = useState(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
 
   // Start editing from the latest saved profile.
   useEffect(() => {
     if (profile) {
-      setDraft({
+      const start = {
         first_name: profile.first_name || "",
         last_name: profile.last_name || "",
         email: profile.email || "",
@@ -255,9 +263,15 @@ function AccountProfile({ account, notify, description = "Manage your account de
         date_of_birth: profile.date_of_birth || "",
         sex: profile.sex ? profile.sex.charAt(0).toUpperCase() + profile.sex.slice(1) : "",
         ...roleDetails(profile),
-      });
+      };
+      setDraft(start);
+      setSavedDraft(start);
     }
   }, [profile]);
+
+  // NOTE: "changed" is true when any field differs from what is saved; then
+  // a Save bar appears at the bottom of the screen until it is saved or undone.
+  const changed = Boolean(draft && savedDraft) && Object.keys(draft).some((k) => (draft[k] ?? "") !== (savedDraft[k] ?? ""));
 
   const update = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }));
 
@@ -392,6 +406,10 @@ function AccountProfile({ account, notify, description = "Manage your account de
 
           {saveError && <div className="warn-box" role="alert">{saveError}</div>}
 
+          <button className="primary-btn full-btn" style={{ marginTop: 12 }} onClick={submit} disabled={saving || !changed}>
+            {saving ? "Saving…" : changed ? "Save Changes" : "No changes to save"}
+          </button>
+
           <div className="profile-grid" style={{ marginTop: 14 }}>
             <div className="profile-field"><span>Username</span><strong>{profile.username}</strong></div>
             <div className="profile-field"><span>Role</span><strong>{profile.role}</strong></div>
@@ -409,6 +427,16 @@ function AccountProfile({ account, notify, description = "Manage your account de
           {children}
         </div>
       </div>
+
+      {changed && (
+        <div className="unsaved-bar" role="status">
+          <span>You have unsaved changes.</span>
+          <div>
+            <button type="button" className="secondary-btn" onClick={() => { setDraft(savedDraft); setSaveError(""); }} disabled={saving}>Undo changes</button>
+            <button type="button" className="primary-btn" onClick={submit} disabled={saving}>{saving ? "Saving…" : "Save Changes"}</button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

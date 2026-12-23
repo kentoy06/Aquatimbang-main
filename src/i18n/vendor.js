@@ -740,6 +740,27 @@ const PHRASES = {
   "Other reason": ["Ibang dahilan", "Laing rason"],
   "No email? You can still register. If you forget your password, ask your LGU Officer to reset it.": ["Walang email? Maaari ka pa ring magrehistro. Kung makalimutan mo ang password, magpa-reset sa iyong LGU Officer.", "Walay email? Makaparehistro gihapon ka. Kung makalimtan nimo ang password, pa-reset sa imong LGU Officer."],
   "All fields here are optional.": ["Opsyonal ang lahat ng field dito.", "Opsyonal ang tanang field dinhi."],
+  // ---- Settings (bottom of the side menu), login, profile save bar
+  "Settings": ["Mga Setting", "Mga Setting"],
+  "Make the screen easier to read. Saved on this device.": ["Gawing mas madaling basahin ang screen. Naka-save sa device na ito.", "Himoang mas sayon basahon ang screen. Naka-save niining device."],
+  "Dark theme": ["Madilim na tema", "Ngitngit nga tema"],
+  "Dark background with light text.": ["Madilim na background at maliwanag na sulat.", "Ngitngit nga background ug hayag nga sulat."],
+  "Text size": ["Laki ng sulat", "Gidak-on sa sulat"],
+  "Makes words and buttons bigger.": ["Pinalalaki ang mga salita at button.", "Padakoon ang mga pulong ug button."],
+  "Normal": ["Karaniwan", "Normal"],
+  "Large": ["Malaki", "Dako"],
+  "Extra large": ["Napakalaki", "Dako kaayo"],
+  "High contrast": ["Mataas na contrast", "Taas nga contrast"],
+  "Darker text and lines.": ["Mas maitim na sulat at linya.", "Mas itom nga sulat ug linya."],
+  "Reset to default": ["Ibalik sa dati", "Ibalik sa default"],
+  "Remember me for 7 days": ["Tandaan ako nang 7 araw", "Hinumdomi ko sulod sa 7 ka adlaw"],
+  "You have unsaved changes.": ["May mga pagbabago kang hindi pa naka-save.", "Naa kay mga kausaban nga wala pa ma-save."],
+  "Undo changes": ["Bawiin ang mga pagbabago", "Bawion ang mga kausaban"],
+  "No changes to save": ["Walang pagbabagong ise-save", "Walay kausaban nga i-save"],
+  "Complete your profile": ["Kumpletuhin ang iyong profile", "Kompletoha ang imong profile"],
+  "Your profile is complete": ["Kumpleto na ang iyong profile", "Kompleto na ang imong profile"],
+  "Still missing:": ["Kulang pa:", "Kulang pa:"],
+
 };
 
 // Translation of one phrase, or undefined when there is none.

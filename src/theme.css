@@ -2477,3 +2477,179 @@ table th {
   .merge-arrow { padding-top: 0; transform: rotate(90deg); }
   .check-modal-head, .check-modal-body, .check-modal-foot { padding-left: 16px; padding-right: 16px; }
 }
+
+/* =========================================================
+   NOTE: Top bar profile picture: a white gap and an aqua ring
+   around it, so a photo with a white background still stands
+   out on the white top bar.
+========================================================= */
+.top-profile .avatar {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--aqua), 0 3px 10px rgba(7, 26, 43, 0.22);
+  border: 0;
+}
+
+/* =========================================================
+   NOTE: Display settings (src/components/DisplaySettings.jsx)
+   Settings button at the very bottom of the side menu.
+========================================================= */
+.settings-btn {
+  width: 100%; margin-top: 8px; padding: 9px 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.18); font: inherit; font-size: 13px; cursor: pointer;
+}
+.settings-btn:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.settings-btn:focus-visible { outline: 3px solid rgba(63, 193, 217, 0.6); outline-offset: 2px; }
+
+.settings-box { width: min(460px, 100%); text-align: left; gap: 0; }
+.settings-head { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.settings-head .confirm-icon { margin: 0; flex: none; }
+.settings-head p { margin: 2px 0 0; color: #667085; font-size: 13.5px; }
+.settings-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 0; border-top: 1px solid var(--line);
+}
+.settings-row strong { display: block; font-size: 15.5px; color: var(--navy-900); }
+.settings-row small { display: block; color: #667085; font-size: 13px; margin-top: 2px; }
+.settings-row-stack { flex-direction: column; align-items: stretch; gap: 10px; }
+.settings-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.settings-sizes button {
+  display: grid; justify-items: center; gap: 2px; padding: 10px 6px; border-radius: 12px;
+  border: 1.5px solid #cfdbe6; background: #fff; color: var(--navy-900); font: inherit; font-size: 13px; cursor: pointer;
+}
+.settings-sizes button span { font-weight: 700; line-height: 1.1; }
+.settings-sizes button.on { border-color: var(--orange); background: #fff4ea; color: #b4530a; box-shadow: 0 0 0 3px rgba(255, 122, 26, 0.15); }
+.settings-box .confirm-actions { margin-top: 14px; }
+
+/* Text size: the whole dashboard is drawn bigger (115% / 130%).
+   Screen-height sizes (vh) are not zoomed by the browser, so the side menu
+   and pop-ups are divided by the same zoom to still fit on the screen. */
+html[data-text="large"] .app { zoom: 1.15; --zoom: 1.15; }
+html[data-text="xlarge"] .app { zoom: 1.3; --zoom: 1.3; }
+html[data-text="large"] .app .sidebar,
+html[data-text="xlarge"] .app .sidebar { height: calc(100dvh / var(--zoom)); }
+html[data-text="large"] .app :is(.modal, .modal.fish-info-modal, .modal.profile-modal, .scan-modal, .announce-modal, .correct-box, .doc-preview),
+html[data-text="xlarge"] .app :is(.modal, .modal.fish-info-modal, .modal.profile-modal, .scan-modal, .announce-modal, .correct-box, .doc-preview) {
+  max-height: calc((100dvh - 32px) / var(--zoom));
+}
+html[data-text="large"] .app .msg-layout,
+html[data-text="xlarge"] .app .msg-layout { height: calc((100dvh - 230px) / var(--zoom)); }
+
+/* High contrast: +25% contrast; darker grey text and lines. */
+html[data-contrast="high"]:has(.app) { filter: contrast(1.25); --muted: #3d5266; --line: #b9c7d4; }
+
+/* Dark theme: the page colours are turned around (white becomes near
+   black, dark text becomes light) with a colour filter on the whole page.
+   Photos, the side menu, the welcome banner and the orange buttons are
+   turned back, so they keep their real colours. Only on the dashboards. */
+html[data-theme="dark"]:has(.app) { filter: invert(0.9) hue-rotate(180deg); background: #fff; }
+html[data-theme="dark"][data-contrast="high"]:has(.app) { filter: invert(0.9) hue-rotate(180deg) contrast(1.25); }
+html[data-theme="dark"]:has(.app) body { background: #fff; }
+html[data-theme="dark"] .app img,
+html[data-theme="dark"] .app video,
+html[data-theme="dark"] .app canvas,
+html[data-theme="dark"] .app .sidebar,
+html[data-theme="dark"] .app .welcome-card,
+html[data-theme="dark"] .app .primary-btn,
+html[data-theme="dark"] .app .confirm-icon,
+html[data-theme="dark"] .app .avatar,
+html[data-theme="dark"] .app .page-tab-icon,
+html[data-theme="dark"]:has(.app) .confirm-icon,
+html[data-theme="dark"]:has(.app) .confirm-box .primary-btn,
+html[data-theme="dark"]:has(.app) .confirm-danger-btn,
+html[data-theme="dark"]:has(.app) .modal img { filter: invert(1) hue-rotate(180deg); }
+/* ...but not twice for things inside the side menu or banner. */
+html[data-theme="dark"] .app .sidebar img,
+html[data-theme="dark"] .app .sidebar .avatar,
+html[data-theme="dark"] .app .sidebar .primary-btn,
+html[data-theme="dark"] .app .welcome-card img { filter: none; }
+/* Pop-up backgrounds stay dark after the colours are turned around. */
+html[data-theme="dark"]:has(.app) [class*="backdrop"] { background: rgba(225, 232, 238, 0.6) !important; }
+
+/* =========================================================
+   NOTE: My Profile: completion shown as a circle (ring)
+========================================================= */
+.profile-progress-ring { display: flex; align-items: center; gap: 22px; }
+.profile-ring { position: relative; width: 108px; height: 108px; flex: none; }
+.profile-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.profile-ring circle { fill: none; stroke-width: 10; }
+.profile-ring-track { stroke: #e4e7ec; }
+.profile-ring-value { stroke: #17a2b8; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease; }
+.profile-progress-ring.is-complete .profile-ring-value { stroke: #12b76a; }
+.profile-ring strong {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  font-size: 24px; color: var(--ocean); font-weight: 700;
+}
+.profile-progress-ring.is-complete .profile-ring strong { color: #039855; }
+.profile-ring-text { min-width: 0; }
+.profile-ring-text h3 { margin: 0; font-size: 17px; color: var(--navy-900); }
+.profile-ring-text p { margin: 3px 0 0; font-size: 13.5px; color: #667085; }
+@media (max-width: 560px) {
+  .profile-progress-ring { flex-direction: column; text-align: center; gap: 12px; }
+  .profile-ring-text .profile-missing { justify-content: center; }
+}
+
+/* NOTE: Save bar shown at the bottom of the screen after a profile change. */
+.unsaved-bar {
+  position: sticky; bottom: 12px; z-index: 30; margin-top: 18px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-radius: 16px; background: var(--navy-900); color: #fff;
+  box-shadow: 0 14px 34px rgba(3, 11, 20, 0.35);
+}
+.unsaved-bar > span { font-weight: 600; }
+.unsaved-bar > div { display: flex; gap: 8px; flex-wrap: wrap; }
+.unsaved-bar .secondary-btn { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.unsaved-bar .secondary-btn:hover { background: rgba(255, 255, 255, 0.12); }
+@media (max-width: 768px) { .unsaved-bar { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+
+/* NOTE: Fish Species table: a long description is cut to 2 lines. */
+.desc-clamp {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; max-width: 320px; color: #475467;
+}
+
+/* NOTE: Municipality & Market: "+ Add" buttons line up at the bottom of
+   both cards, with the same 14px space above them. */
+.config-card:has(> .card-bottom-btn) { display: flex; flex-direction: column; }
+.config-card > .card-bottom-btn { margin-top: auto; }
+.config-card > :has(+ .card-bottom-btn) { margin-bottom: 14px; }
+
+/* =========================================================
+   NOTE: Page tabs (e.g. Market Insights / Data Monitoring):
+   each tab now looks like a real button: white card bar,
+   outlined buttons that lift on hover, and the open tab
+   filled in deep blue with an orange underline.
+========================================================= */
+.page-tabs {
+  background: #fff; border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(7, 26, 43, 0.06);
+  padding: 6px; gap: 6px;
+}
+.page-tabs button {
+  border: 1.5px solid #d3dee8; background: #f8fafc; color: #344054;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+}
+.page-tabs button:hover {
+  background: #fff; border-color: var(--aqua); color: var(--navy-900);
+  transform: translateY(-1px); box-shadow: 0 4px 10px rgba(7, 26, 43, 0.1);
+}
+.page-tabs button.active {
+  background: linear-gradient(145deg, var(--navy-800), var(--ocean)); border-color: transparent; color: #fff;
+  box-shadow: inset 0 -3px 0 var(--orange), 0 4px 12px rgba(11, 39, 64, 0.25);
+}
+.page-tabs button.active:hover { transform: none; }
+
+/* =========================================================
+   NOTE: External Factors → Closed Fishing Seasons: equal-width
+   cards, chosen fish as small chips, short fish list in the table.
+========================================================= */
+.season-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; }
+@media (max-width: 1100px) { .season-grid { grid-template-columns: minmax(0, 1fr); } }
+.content .fish-multi-chip .fish-multi-chip-x {
+  width: 20px; height: 20px; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2); color: #fff; font-size: 11px; line-height: 1; display: grid; place-items: center; box-shadow: none;
+}
+.content .fish-multi-chip .fish-multi-chip-x:hover { background: rgba(255, 255, 255, 0.35); }
+.season-grid .fish-multi-chips { margin-top: 10px; }
+.season-fish-cell { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.season-fish-tag { padding: 2px 8px; border-radius: 999px; background: #eef6fa; color: var(--navy-800); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.season-fish-more { font-size: 12px; color: #667085; white-space: nowrap; }

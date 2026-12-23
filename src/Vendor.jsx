@@ -1,4 +1,5 @@
 import { BrandMark } from "./components/BrandLogo.jsx";
+import SettingsButton from "./components/DisplaySettings.jsx";
 import Icon from "./components/Icon.jsx";
 import AutoTranslate from "./i18n/AutoTranslate.jsx";
 import PageTabs, { firstPage, isActiveItem, itemFor } from "./components/PageTabs.jsx";
@@ -405,6 +406,8 @@ useEffect(() => {
           </div>
 
           <button className="logout-btn" onClick={onLogout}>{t("↪ Logout")}</button>
+          {/* NOTE: display settings (dark theme, text size, contrast) for older users. */}
+          <SettingsButton />
         </div>
       </aside>
 

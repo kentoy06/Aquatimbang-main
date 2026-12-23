@@ -25,6 +25,7 @@ const dashboardFallback = <div style={{ padding: 40, textAlign: "center", color:
 import { API_BASE_URL } from "./api/config.js";
 import { logout, SESSION_ENDED_EVENT, useIdleLogout, usePresenceHeartbeat } from "./api/session.js";
 import { ForgotPasswordForm, ResetPasswordPage } from "./components/PasswordReset.jsx";
+import { forgetLogin, readRememberedLogin, rememberLogin } from "./api/rememberLogin.js";
 
 // Reset-password link from the email: ?reset_uid=...&reset_token=...
 function readResetLink() {
@@ -208,8 +209,11 @@ function App() {
 
 function Login({ onLogin, onBack, onRegister, notice = "" }) {
   const t = useT();
-  // Login form values.
-  const [username, setUsername] = useState("");
+  // Login form values. NOTE: a username saved with "Remember me" (within 7
+  // days) fills the form in automatically; see src/api/rememberLogin.js.
+  const [remembered] = useState(readRememberedLogin);
+  const [username, setUsername] = useState(() => remembered?.username || "");
+  const [remember, setRemember] = useState(() => Boolean(remembered));
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
@@ -283,6 +287,10 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
         setError(t("The server did not return user information."));
         return;
       }
+
+      // NOTE: "Remember me for 7 days": keep (or forget) the username only.
+      if (remember) rememberLogin(username.trim());
+      else forgetLogin();
 
       // Save the token so other API requests can use it.
       localStorage.setItem("authToken", data.token);
@@ -511,6 +519,7 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                         setPassword(e.target.value)
                       }
                       autoComplete="current-password"
+                      autoFocus={Boolean(remembered)}
                     />
                     <button
                       type="button"
@@ -538,8 +547,13 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                 </div>
 
 
-                {/* Forgot password */}
+                {/* Remember me + forgot password */}
                 <div className="forgot-link-row">
+
+                  <label className="remember-me">
+                    <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                    <span>{t("Remember me for 7 days")}</span>
+                  </label>
 
                   <button
                     type="button"

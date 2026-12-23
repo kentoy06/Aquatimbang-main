@@ -338,4 +338,14 @@ export const STAFF_PHRASES = {
   "Logs": ["Mga Talaan", "Mga Talaan"],
   "PRICES": ["MGA PRESYO", "MGA PRESYO"],
   "REPORTS": ["MGA ULAT", "MGA TAHO"],
+  // ---- Fish Species, closed seasons
+  "Fish tracked by the system.": ["Mga isdang sinusubaybayan ng sistema.", "Mga isda nga gisubay sa sistema."],
+  "Not fish": ["Hindi isda", "Dili isda"],
+  "Duplicate names": ["Dobleng pangalan", "Dobleng ngalan"],
+  "Review": ["Suriin", "Susiha"],
+  "None found. Review to check by hand.": ["Walang nakita. Pindutin ang Suriin para tingnan nang mano-mano.", "Walay nakit-an. Pindota ang Susiha aron tan-awon nga mano-mano."],
+  "None found. Review to merge by hand.": ["Walang nakita. Pindutin ang Suriin para pagsamahin nang mano-mano.", "Walay nakit-an. Pindota ang Susiha aron hiusahon nga mano-mano."],
+  "Fish Covered": ["Mga Isdang Sakop", "Mga Isda nga Sakop"],
+  "Select the fish covered": ["Piliin ang mga isdang sakop", "Pilia ang mga isda nga sakop"],
+
 };

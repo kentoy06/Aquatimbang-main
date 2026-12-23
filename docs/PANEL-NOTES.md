@@ -193,6 +193,44 @@ and `src/components/FishProfileModal.jsx`
   `SESSION_IDLE_MINUTES`) stays on for security, so an unattended computer at
   the market doesn't stay logged in.
 
+### 5-1. "Remember me for 7 days" (login)
+
+**File:** `src/api/rememberLogin.js`
+
+- Tick **Remember me for 7 days** when logging in, and the **username** is
+  filled in automatically on this device for the next 7 days
+  (expiry = time of login + 7 × 24 hours). Untick it to forget it.
+- The **password is never saved by AquaTimbang**. Browser storage can be read
+  by scripts on the page, so a password kept there would be unsafe. The
+  browser's own password manager (which encrypts passwords) can still fill it
+  in, because the form uses `autocomplete="username"` / `"current-password"`.
+
+### 5-2. Settings for older users (bottom of the side menu)
+
+**File:** `src/components/DisplaySettings.jsx`, styles in `src/theme.css`
+("Display settings")
+
+| Setting | What it does |
+|---|---|
+| Dark theme | Dark background, light text (photos keep their real colours) |
+| Text size | Normal / Large / Extra large: the whole dashboard at 100% / 115% / 130% |
+| High contrast | Darker text and lines (+25% contrast) |
+
+Saved on the device only (no server change). **Goal:** older vendors and
+staff can read prices and buttons more easily, so the system is usable by
+everyone at the market (inclusive market information).
+
+### 5-3. My Profile: completion circle and Save bar
+
+**File:** `src/components/AccountProfile.jsx`
+
+- Profile completion is shown as a **circle**:
+  percent = details filled in ÷ all details × 100, and the coloured part of the
+  ring = circumference × percent ÷ 100 (circumference = 2 × π × radius).
+- After any change, a **"You have unsaved changes"** bar appears at the bottom
+  with **Save Changes** and **Undo changes**, and the Profile Information card
+  has its own Save button. Same for all three accounts.
+
 ## 5a. Fish Species Management keeps your page
 
 **Files:** `src/components/PagedTable.jsx` (prop `resetKey`), `src/Lgu.jsx`
