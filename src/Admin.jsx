@@ -11,7 +11,7 @@ import MarketInsights from "./components/MarketInsights.jsx";
 import { useRemoveFish } from "./components/RemoveFish.jsx";
 import Presence from "./components/Presence.jsx";
 import { FishCell, PriceCell, RECORD_DETAIL_KEYS, logRecordParts, useFishLookup } from "./components/AuditRecord.jsx";
-import React, { useRef, useState, useEffect, lazy, Suspense } from "react";
+import React, { useRef, useState, useEffect, useMemo, useDeferredValue, lazy, Suspense } from "react";
 import NotificationList, { useNotificationState } from "./components/NotificationList.jsx";
 import Messages, { useUnreadMessages } from "./components/Messages.jsx";
 import "./App.css";
@@ -350,6 +350,9 @@ function suggestionStats(suggestions, species, from, to) {
 // when a newer item arrives, not every time the number changes.
 const newestId = (items) => items.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
 
+// Reload the year of prices at most every 5 minutes when switching pages.
+const PRICES_FRESH_MS = 5 * 60 * 1000;
+
 function buildNotifications(users, priceRecords, species, municipalities, suggestions) {
   const notifs = [];
   let nid = 1;
@@ -556,7 +559,7 @@ useEffect(() => {
   const adminName = (account.profile && profileName(account.profile)) || "Administrator";
   const adminInitials = adminName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
 
-  const users = databaseUsers.map(toUserRow);
+  const users = useMemo(() => databaseUsers.map(toUserRow), [databaseUsers]);
 
   const [species, setSpecies] = useState([]);
   const [apiPriceRecords, setApiPriceRecords] = useState([]);
@@ -566,6 +569,12 @@ useEffect(() => {
   const [suggestionsError, setSuggestionsError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const reloadData = () => setReloadKey((k) => k + 1);
+  // NOTE: the year of price records is large (thousands of rows). It used to
+  // be downloaded again on EVERY page switch, which made slow computers show
+  // "a script is making the page slow". Now it is downloaded when the
+  // dashboard opens, after a change (reloadData), or when it is older than
+  // PRICES_FRESH_MS (5 minutes); small lists still reload on each page switch.
+  const pricesLoaded = useRef({ at: 0, key: -1 });
 
   // Reload shared data whenever the admin switches pages so counts stay current.
   useEffect(() => {
@@ -574,9 +583,16 @@ useEffect(() => {
       .then((rows) => { if (!cancelled) setSpecies(rows.map(mapDatabaseSpecies)); })
       .catch((error) => console.error("Fish species loading error:", error));
     // Published prices from the last 12 months (plus everything still in review).
-    fetchAll(withRecentWindow("/prices/"))
-      .then((rows) => { if (!cancelled) { setApiPriceRecords(rows); setPriceRecordsError(""); } })
-      .catch((error) => { if (!cancelled) setPriceRecordsError(error.message); });
+    const stale = Date.now() - pricesLoaded.current.at > PRICES_FRESH_MS;
+    if (stale || pricesLoaded.current.key !== reloadKey) {
+      pricesLoaded.current = { at: Date.now(), key: reloadKey };
+      fetchAll(withRecentWindow("/prices/"))
+        .then((rows) => { if (!cancelled) { setApiPriceRecords(rows); setPriceRecordsError(""); } })
+        .catch((error) => {
+          pricesLoaded.current = { at: 0, key: -1 }; // try again on the next page switch
+          if (!cancelled) setPriceRecordsError(error.message);
+        });
+    }
     fetchAll("/municipalities/")
       .then((rows) => { if (!cancelled) setApiMunicipalities(rows); })
       .catch((error) => console.error("Municipalities loading error:", error));
@@ -586,15 +602,16 @@ useEffect(() => {
     return () => { cancelled = true; };
   }, [activePage, reloadKey]);
 
-  const priceRecords = apiPriceRecords.map(toPriceRow);
-  const publishedRecords = priceRecords.filter((r) => r.status === "Published");
+  // NOTE: worked out once per download (useMemo), not on every screen update.
+  const priceRecords = useMemo(() => apiPriceRecords.map(toPriceRow), [apiPriceRecords]);
+  const publishedRecords = useMemo(() => priceRecords.filter((r) => r.status === "Published"), [priceRecords]);
 
-  const municipalities = apiMunicipalities.map((m) => ({
+  const municipalities = useMemo(() => apiMunicipalities.map((m) => ({
     id: m.id,
     name: m.name,
     province: m.province,
     status: m.is_active ? "Active" : "Inactive",
-  }));
+  })), [apiMunicipalities]);
 
   const { records: activityLogs } = useDjangoActivityLogs(`${activePage}-${reloadKey}`);
   const logs = activityLogs.map(toLogRow);
@@ -653,7 +670,10 @@ useEffect(() => {
     },
   ];
 
-  const notifications = buildNotifications(users, priceRecords, species, municipalities, suggestions);
+  const notifications = useMemo(
+    () => buildNotifications(users, priceRecords, species, municipalities, suggestions),
+    [users, priceRecords, species, municipalities, suggestions],
+  );
   // Seen / dismissed notifications are remembered per user on this device.
   const { dismissed: dismissedNotifs, setDismissed: setDismissedNotifs, seen: seenNotifs, markSeen: markNotifsSeen, unread: unreadNotifs } = useNotificationState(notifications);
   // The bell opens Notifications; pressing it again goes back to the page you were on.
@@ -2220,12 +2240,25 @@ function FishSpecies({ species, setSpecies, priceRecords, notify }) {
   const [form, setForm] = useState({ name: "", scientific: "", price_class: "common", description: "", photo_credit: "" });
   const [photoFile, setPhotoFile] = useState(null);
   const [speciesSaving, setSpeciesSaving] = useState(false);
-  const recordsFor = (name) => priceRecords.filter((r) => r.species === name && r.status !== "Deleted");
+  // NOTE: price records are grouped by fish ONCE (one pass over all records),
+  // instead of searching all records again for every fish on every key press.
+  const recordsByFish = useMemo(() => {
+    const groups = new Map();
+    for (const r of priceRecords) {
+      if (r.status === "Deleted") continue;
+      if (!groups.has(r.species)) groups.set(r.species, []);
+      groups.get(r.species).push(r);
+    }
+    return groups;
+  }, [priceRecords]);
+  const recordsFor = (name) => recordsByFish.get(name) || [];
   const priceCount = Object.fromEntries(species.map((s) => [s.name, recordsFor(s.name).length]));
+  // Typing stays smooth: the list is filtered a moment after the key press.
+  const deferredSearch = useDeferredValue(search);
   const visible = sortSpecies(
     species.filter((s) =>
       (statusFilter === "all" || s.status === statusFilter) &&
-      [s.name, s.scientific, s.description].join(" ").toLowerCase().includes(search.toLowerCase())
+      [s.name, s.scientific, s.description].join(" ").toLowerCase().includes(deferredSearch.toLowerCase())
     ),
     sortBy,
     { name: (s) => s.name, created: (s) => s.createdAt, prices: (s) => priceCount[s.name] || 0 },

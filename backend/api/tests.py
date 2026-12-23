@@ -3446,3 +3446,42 @@ class AutoExternalFactorTests(TestCase):
         self.assertEqual(response.status_code, 200)
         day.refresh_from_db()
         self.assertFalse(day.auto_filled)
+
+
+class PriceListCorrectionsBatchTests(TestCase):
+    """
+    NOTE: the price list loads each record's corrections in small groups, so a
+    year of prices (over 32,000 records) no longer breaks SQLite's limit on
+    values in one query. This checks every record still gets its own
+    corrections when the records are split into several groups.
+    """
+
+    def test_corrections_are_loaded_for_every_group(self):
+        import datetime
+        from unittest import mock
+        from decimal import Decimal
+        from .models import PriceCorrection
+        from .serializers import PriceRecordListSerializer, PriceRecordSerializer
+
+        city = Municipality.objects.create(name="Cebu City")
+        fish = FishSpecies.objects.create(name="bangus")
+        day = datetime.date(2026, 1, 1)
+        records = [
+            PriceRecord.objects.create(
+                fish_species=fish, municipality=city, recorded_date=day + datetime.timedelta(days=i),
+                price_per_kg=Decimal("150.00"), status=PriceRecord.STATUS_PUBLISHED,
+            )
+            for i in range(5)
+        ]
+        # Corrections on the first and the last record (different groups of 2).
+        for record in (records[0], records[4]):
+            PriceCorrection.objects.create(
+                price_record=record, previous_price=Decimal("150.00"), new_price=Decimal("160.00"), reason="Typo",
+            )
+
+        with mock.patch.object(PriceRecordListSerializer, "CORRECTIONS_BATCH", 2):
+            rows = PriceRecordSerializer(PriceRecord.objects.order_by("recorded_date"), many=True).data
+
+        counts = [len(row["corrections"]) for row in rows]
+        self.assertEqual(counts, [1, 0, 0, 0, 1])
+        self.assertEqual(rows[4]["corrections"][0]["new_price"], "160.00")

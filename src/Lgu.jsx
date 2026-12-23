@@ -17,7 +17,7 @@ import MarketInsights from "./components/MarketInsights.jsx";
 import Presence from "./components/Presence.jsx";
 import { FishCell, PriceCell, RECORD_DETAIL_KEYS, logRecordParts, useFishLookup } from "./components/AuditRecord.jsx";
 // useEffect lets us load data from Django when the LGU dashboard opens.
-import React, { useEffect, useRef, useState, lazy, Suspense } from "react";
+import React, { useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import NotificationList, { useNotificationState } from "./components/NotificationList.jsx";
 import Messages, { useUnreadMessages } from "./components/Messages.jsx";
 import "./App.css";
@@ -287,7 +287,8 @@ const refreshPrices = async () => {
     // Convert the Django response into JavaScript data.
     const data = await response.json();
 
-    console.log("Price records from Django:", data);
+    // NOTE: the whole list is no longer printed to the browser console (it
+    // can be thousands of records and slowed the page down).
 
     // Support both normal arrays and paginated DRF responses.
     const records = Array.isArray(data)
@@ -401,7 +402,11 @@ useEffect(() => {
   };
 
   const { announcements } = useAnnouncements(0, { live: true });
-  const notifications = buildLguNotifications(suggestions, priceRecords, fisherfolk, announcements);
+  // NOTE: worked out only when the data changes (useMemo), not on every screen update.
+  const notifications = useMemo(
+    () => buildLguNotifications(suggestions, priceRecords, fisherfolk, announcements),
+    [suggestions, priceRecords, fisherfolk, announcements],
+  );
   // Seen / dismissed notifications are remembered per user on this device.
   const { dismissed: dismissedNotifs, setDismissed: setDismissedNotifs, seen: seenNotifs, markSeen: markNotifsSeen, unread: unread } = useNotificationState(notifications);
   // The bell opens Notifications; pressing it again goes back to the page you were on.

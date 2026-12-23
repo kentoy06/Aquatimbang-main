@@ -231,6 +231,21 @@ everyone at the market (inclusive market information).
   with **Save Changes** and **Undo changes**, and the Profile Information card
   has its own Save button. Same for all three accounts.
 
+### 5-4. Speed with a full year of prices
+
+The dashboards download the published prices of the last 12 months, which can
+be tens of thousands of records. Three fixes keep the page responsive
+(no "a script is making your browser slow" warning):
+
+- **Admin:** the price list is downloaded when the dashboard opens, after a
+  change, or when it is older than 5 minutes, not on every side-menu click.
+- **Admin and LGU:** lists worked out from the prices (notifications, price
+  counts per fish) are computed once per download (`useMemo`), and the Fish
+  Species price counts group the records by fish in one pass.
+- **Server:** each price's correction history is loaded in groups of 500
+  records, because SQLite allows only about 32,000 values in one query
+  ("too many SQL variables" stopped the price list from loading).
+
 ## 5a. Fish Species Management keeps your page
 
 **Files:** `src/components/PagedTable.jsx` (prop `resetKey`), `src/Lgu.jsx`
