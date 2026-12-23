@@ -132,8 +132,8 @@ export default function NonFishItems({ notify, species = [], refreshKey, onRemov
       <CheckCard tone="danger" icon="ban" count={found.length}
         title="Not fish"
         text={found.length
-          ? `${plural(found.length, "item")} in the list ${found.length === 1 ? "looks" : "look"} like seafood or products that are not fish.`
-          : "Nothing found automatically. You can still choose an item by hand."}
+          ? `${plural(found.length, "item")} may not be fish.`
+          : "None found. Review to check by hand."}
         action="Review" onOpen={() => { load(); setOpen(true); }} />
 
       {open && (

@@ -1,4 +1,5 @@
 import { BrandMark } from "./components/BrandLogo.jsx";
+import SettingsButton from "./components/DisplaySettings.jsx";
 import Icon from "./components/Icon.jsx";
 import { LANGUAGES, useLanguageSetting } from "./i18n/vendor.js";
 import AutoTranslate from "./i18n/AutoTranslate.jsx";
@@ -833,6 +834,8 @@ useEffect(() => {
           <button className="logout-btn" onClick={onLogout}>
             ↪ Logout
           </button>
+          {/* NOTE: display settings (dark theme, text size, contrast) for older users. */}
+          <SettingsButton />
         </div>
       </aside>
 
@@ -1407,7 +1410,9 @@ function UserManagement({
   databaseUsers,
   setDatabaseUsers,
 }) {
-  const [tab, setTab] = useState("Pending");
+  // NOTE: tabs are All Users, Inactive, then Pending Approval last (on request);
+  // the page opens on All Users. The red number still shows pending sign-ups.
+  const [tab, setTab] = useState("All Users");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("All Roles");
   const [viewing, setViewing] = useState(null);
@@ -2084,7 +2089,7 @@ const submitReview = async () => {
 
       <div className="panel">
         <div className="tabs">
-          {["Pending", "All Users", "Inactive"].map((t) => (
+          {["All Users", "Inactive", "Pending"].map((t) => (
             <button
               key={t}
               className={tab === t ? "tab active-tab" : "tab"}
@@ -2391,7 +2396,7 @@ const toggleStatus = async (s) => {
       <div className="page-title">
         <div>
           <h2>Fish Species</h2>
-          <p>Manage the list of fish species tracked by the system.</p>
+          <p>Fish tracked by the system.</p>
         </div>
         <button className="primary-btn" onClick={openAdd}>+ Add Species</button>
       </div>
@@ -2581,7 +2586,8 @@ const toggleStatus = async (s) => {
                       </div>
                     </div>
                   </td>
-                  <td>{s.description}</td>
+                  {/* NOTE: long descriptions are cut to 2 lines; the full text shows on hover and in View. */}
+                  <td><span className="desc-clamp" title={s.description || ""}>{s.description || "—"}</span></td>
                   <td>{s.dateAdded}</td>
                   <td>{recordsFor(s.name).length}</td>
                   <td><span className={`badge ${s.status === "Active" ? "success" : "inactive"}`}>{s.status}</span></td>
@@ -2743,7 +2749,7 @@ function MarketsCard({ municipalities, notify }) {
       </PagedTable>
 
       {!form && (
-        <button className="primary-btn full-btn" style={{ marginTop: 14 }} onClick={() => setForm({ name: "", municipality: "" })}>+ Add Market</button>
+        <button className="primary-btn full-btn card-bottom-btn" onClick={() => setForm({ name: "", municipality: "" })}>+ Add Market</button>
       )}
     </div>
   );
@@ -2897,7 +2903,8 @@ function MunicipalityMarket({ municipalities, onChanged, notify }) {
             </tbody>
           </PagedTable>
 
-          <button className="primary-btn full-btn" onClick={openAddMuni}>+ Add Municipality</button>
+          {/* NOTE: same spacing as "+ Add Market", and both sit at the bottom of their cards, so they line up. */}
+          <button className="primary-btn full-btn card-bottom-btn" onClick={openAddMuni}>+ Add Municipality</button>
         </div>
 
         <MarketsCard municipalities={municipalities} notify={notify} />

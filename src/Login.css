@@ -543,8 +543,30 @@
 
 .forgot-link-row {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: -10px 0 16px;
+}
+
+/* NOTE: "Remember me for 7 days" check box on the login form. */
+.remember-me {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #475467;
+  cursor: pointer;
+  user-select: none;
+}
+
+.remember-me input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: #17698f;
+  cursor: pointer;
 }
 
 .forgot-link {

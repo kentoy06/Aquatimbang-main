@@ -5,8 +5,14 @@ import { FishThumb } from "./FishPhoto.jsx";
  * Dropdown for choosing several fish: a button that opens a searchable
  * checklist, with the chosen fish shown as removable chips below.
  * fish: [{ id, name, ... }], selected: [id], onToggle(id)
+ * NOTE: placeholder / listLabel change the wording; compact shows the chosen
+ * fish as small name chips instead of big photo cards (used for closed
+ * fishing seasons, where many fish can be chosen).
  */
-export default function FishMultiSelect({ fish, selected, onToggle, id = "fish-multi" }) {
+export default function FishMultiSelect({
+  fish, selected, onToggle, id = "fish-multi",
+  placeholder = "Select the fish you sell", listLabel = "Fish you sell", compact = false,
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const boxRef = useRef(null);
@@ -28,7 +34,7 @@ export default function FishMultiSelect({ fish, selected, onToggle, id = "fish-m
   const chosen = fish.filter((f) => selected.includes(f.id));
   const visible = fish.filter((f) => f.name.toLowerCase().includes(query.trim().toLowerCase()));
   const label = chosen.length === 0
-    ? "Select the fish you sell"
+    ? placeholder
     : `${chosen.length} selected: ${chosen.map((f) => f.name).join(", ")}`;
 
   return (
@@ -56,7 +62,7 @@ export default function FishMultiSelect({ fish, selected, onToggle, id = "fish-m
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Search fish"
           />
-          <ul role="listbox" aria-multiselectable="true" aria-label="Fish you sell">
+          <ul role="listbox" aria-multiselectable="true" aria-label={listLabel}>
             {visible.length === 0 && <li className="fish-multi-empty">No fish named "{query}".</li>}
             {visible.map((f) => {
               const on = selected.includes(f.id);
@@ -78,7 +84,17 @@ export default function FishMultiSelect({ fish, selected, onToggle, id = "fish-m
         </div>
       )}
 
-      {chosen.length > 0 && (
+      {chosen.length > 0 && compact && (
+        <div className="fish-multi-chips" aria-label="Fish you chose">
+          {chosen.map((f) => (
+            <span key={f.id} className="fish-multi-chip">
+              {f.name}
+              <button type="button" className="fish-multi-chip-x" aria-label={`Remove ${f.name}`} title="Remove" onClick={() => onToggle(f.id)}>✕</button>
+            </span>
+          ))}
+        </div>
+      )}
+      {chosen.length > 0 && !compact && (
         <div className="fish-multi-cards" aria-label="Fish you chose">
           {chosen.map((f) => (
             <div key={f.id} className="fish-multi-card">

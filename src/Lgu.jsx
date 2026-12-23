@@ -1,4 +1,5 @@
 import { BrandMark } from "./components/BrandLogo.jsx";
+import SettingsButton from "./components/DisplaySettings.jsx";
 import Icon from "./components/Icon.jsx";
 import { LANGUAGES, useLanguageSetting } from "./i18n/vendor.js";
 import AutoTranslate from "./i18n/AutoTranslate.jsx";
@@ -596,6 +597,8 @@ useEffect(() => {
         >
           ↪ Logout
         </button>
+          {/* NOTE: display settings (dark theme, text size, contrast) for older users. */}
+          <SettingsButton />
 
       </div>
 

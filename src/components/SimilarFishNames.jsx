@@ -145,8 +145,8 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
       <CheckCard tone="warning" icon="merge" count={pairs.length}
         title="Duplicate names"
         text={pairs.length
-          ? `${pairs.length} possible duplicate${pairs.length === 1 ? "" : "s"}${likely.length ? ` · ${likely.length} very likely` : ""}. Merge them so their prices count as one fish.`
-          : "No duplicates suggested. You can still merge any two fish by hand."}
+          ? `${pairs.length} possible duplicate${pairs.length === 1 ? "" : "s"}${likely.length ? ` · ${likely.length} very likely` : ""}. Merge to count prices as one.`
+          : "None found. Review to merge by hand."}
         action="Review" onOpen={() => { load(); setOpen(true); }} />
 
       {open && (
