@@ -18,6 +18,7 @@ from rest_framework import serializers
 from django.contrib.auth.models import User
 
 from django.db import transaction
+from django.db.models import prefetch_related_objects
 
 # Import all AquaTimbang models needed by the API.
 
@@ -701,8 +702,18 @@ def attach_previous_prices(records):
 class PriceRecordListSerializer(serializers.ListSerializer):
     """Pre-load previous prices for every record in a list response."""
 
+    # NOTE: SQLite allows about 32,000 values in one query. Loading the
+    # corrections of a whole year of prices in ONE query ("... IN (id1, id2,
+    # ...)") failed once there were more records than that ("too many SQL
+    # variables"), so they are now loaded in groups of CORRECTIONS_BATCH.
+    CORRECTIONS_BATCH = 500
+
     def to_representation(self, data):
+        if hasattr(data, "prefetch_related"):
+            data = data.prefetch_related(None)  # loaded in batches below instead
         records = list(data.all() if hasattr(data, "all") else data)
+        for start in range(0, len(records), self.CORRECTIONS_BATCH):
+            prefetch_related_objects(records[start:start + self.CORRECTIONS_BATCH], "corrections__corrected_by")
         attach_previous_prices(records)
         return super().to_representation(records)
 
