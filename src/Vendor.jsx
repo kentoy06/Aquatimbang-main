@@ -628,9 +628,9 @@ const newestPrice = (rows) =>
   rows.reduce((best, r) => (!best || String(r.recorded_date) > String(best.recorded_date) ? r : best), null);
 
 /*
- * NOTE: FishFeature: one wide panel with a large fish photo on the left, and
- * on the right the fish's name, its latest official price and the choices
- * (children). Used by Price Trends and Profit Helper, so the photo is easy
+ * NOTE: FishFeature: one wide panel with the fish's name, its latest official
+ * price and the choices (children) on the left, and a large photo on the
+ * right (theme.css sets the sides). Used by Price Trends and the calculator tabs, so the photo is easy
  * to see and the space is used.
  */
 function FishFeature({ fish, myFish = [], latest, t, children }) {
