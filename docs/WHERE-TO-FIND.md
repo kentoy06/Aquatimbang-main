@@ -22,10 +22,10 @@ Website: https://aquatimbang.pages.dev
 ## 👥 Every account (Fish Vendor, LGU Officer, Administrator)
 
 **Login form:**
-- **Remember me for 7 days** check box: the username fills in by itself next time
+- **Remember me for 7 days** highlighted box: the username fills in by itself next time (and the password, if you let the browser save it)
 
 **⚙ Settings** (very bottom of the side menu, under Logout):
-- Dark theme, Text size (Normal / Large / Extra large), High contrast, Reset to default
+- Dark theme (includes high contrast, stays on after logging out), Text size (Normal / Large / Extra large), High contrast, Reset to default
 
 **My Profile / Admin Profile** (side menu):
 - Completion shown as a circle with the percentage
@@ -37,19 +37,29 @@ Website: https://aquatimbang.pages.dev
 
 ## 🐟 Fish Vendor account
 
-**Fair Price Calculator** (side menu, under TOOLS):
-- Itemized costs: ice, transport, stall rent, helper, bags, electricity, other
-- Markup badge: ✅ Fair / ⚠ High / ⛔ Too high
-- The formula under every result, e.g. "= 20 kg × ₱180 fish + ₱300 other costs"
-- "📐 How these numbers are calculated" list
-- "Condition of the fish when bought": the expected unsold % is calculated from it
-- "Where your money goes" breakdown
-- "Use this price" button (suggested selling price)
-- "Use ₱… as my suggested price" button, which sends the price to Submit Suggested Price
-- **End-of-day record** card (below the Profit Helper): kilos bought, kilos left, condition
+**Dashboard** (side menu):
+- Municipality list shows only active municipalities with prices (Cebu City for now)
+- **My Pending Suggestions** card: press it to open My Suggested Prices
 
-**Submit Suggested Price** (side menu, under SUGGESTIONS):
-- The form comes pre-filled with the price and cost breakdown when "Use ₱… as my suggested price" is pressed in the calculator.
+**Fish Prices** (side menu) → **Price Trends** tab:
+- Large photo, latest official price, and the municipality / fish / date range choices in one panel
+
+**Fair Price Calculator** (side menu, under TOOLS), three tabs:
+- **Fair Price Calculator**: weight × latest official price, and your saved calculations
+- **Submit Suggested Price**: the form, a large fish photo, and a **Price guide**
+  (lowest, average, highest official price in the last 30 days). It comes
+  pre-filled when "Use ₱… as my suggested price" is pressed in the Profit Helper.
+- **Profit Helper**:
+  - Itemized costs: ice, transport, stall rent, helper, bags, electricity, other
+  - Markup badge: ✅ Fair / ⚠ High / ⛔ Too high
+  - The formula under every result, and "📐 How these numbers are calculated"
+  - "Condition of the fish when bought": the expected unsold % is calculated from it
+  - "Where your money goes" breakdown, "Use this price", "Use ₱… as my suggested price"
+  - **End-of-day record** card: kilos bought, kilos left, condition
+
+**My Suggested Prices** (side menu, under SUGGESTIONS): your history, and the Community Average tab
+
+**My Profile** (side menu) → **Fish I Sell**: chosen fish as picture cards; add or remove with the searchable dropdown
 
 **↪ Logout** (bottom of the side menu):
 - Asks "Log out?" first.
@@ -97,7 +107,7 @@ The same **Not fish** and **Duplicate names** cards and pop-ups are at the top.
 
 **User Management** (side menu): tabs are **All Users**, **Inactive**, then **Pending Approval** last (opens on All Users)
 
-**Fish Species** (side menu): long descriptions are cut to 2 lines (full text on hover or in View); shorter card text
+**Fish Species** (side menu): long descriptions are cut to 2 lines (full text on hover or with the 👁 eye button, which opens a window with larger text); shorter card text
 
 **Municipality & Market** (side menu): "+ Add Municipality" and "+ Add Market" line up
 

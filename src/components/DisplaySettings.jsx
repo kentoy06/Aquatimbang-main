@@ -1,62 +1,18 @@
-import React, { useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Icon from "./Icon.jsx";
+import { DISPLAY_DEFAULTS as DEFAULTS, setDisplaySettings, useDisplaySettings } from "../api/displaySettings.js";
 
 /*
- * NOTE: Settings (bottom of the side menu): a few simple display options,
- * made for older users. They are saved on this device only (browser storage)
- * and apply to the Administrator, LGU Officer and Fish Vendor dashboards.
- *
- *   theme     "light" | "dark"       dark background, light text
- *   textSize  "normal" | "large" | "xlarge"   everything 100% / 115% / 130%
- *   contrast  "normal" | "high"      darker text and lines (contrast +25%)
- *
- * How it works: the choices are written on the <html> element as
- * data-theme / data-text / data-contrast, and theme.css (section "Display
- * settings") changes the look from there. Nothing is sent to the server.
+ * NOTE: Settings (bottom of the side menu). This file is only the window with
+ * the switches; what each option does and how it is saved is explained in
+ * src/api/displaySettings.js.
  */
 
-const KEY = "displaySettings";
-const DEFAULTS = { theme: "light", textSize: "normal", contrast: "normal" };
-
-function load() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
-    return { ...DEFAULTS, ...saved };
-  } catch {
-    return { ...DEFAULTS };
-  }
-}
-
-let current = load();
-const listeners = new Set();
-
-function apply(settings) {
-  const root = document.documentElement;
-  root.dataset.theme = settings.theme;
-  root.dataset.text = settings.textSize;
-  root.dataset.contrast = settings.contrast;
-}
-apply(current);
-
-function setDisplaySettings(patch) {
-  current = { ...current, ...patch };
-  try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* storage unavailable */ }
-  apply(current);
-  listeners.forEach((fn) => fn());
-}
-
-function useDisplaySettings() {
-  return useSyncExternalStore(
-    (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
-    () => current,
-  );
-}
-
-function Switch({ id, checked, onChange }) {
+function Switch({ id, checked, onChange, disabled = false }) {
   return (
     <label className="switch">
-      <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="slider"></span>
     </label>
   );
@@ -71,6 +27,7 @@ function SettingsDialog({ onClose }) {
   }, [onClose]);
 
   const sizes = [["normal", "Normal", 15], ["large", "Large", 18], ["xlarge", "Extra large", 21]];
+  const dark = settings.theme === "dark";
   const isDefault = Object.keys(DEFAULTS).every((k) => settings[k] === DEFAULTS[k]);
 
   return createPortal(
@@ -85,8 +42,8 @@ function SettingsDialog({ onClose }) {
         </div>
 
         <div className="settings-row">
-          <div><strong>Dark theme</strong><small>Dark background with light text.</small></div>
-          <Switch id="set-dark" checked={settings.theme === "dark"} onChange={(on) => setDisplaySettings({ theme: on ? "dark" : "light" })} />
+          <div><strong>Dark theme</strong><small>Dark background with light text. High contrast is included.</small></div>
+          <Switch id="set-dark" checked={dark} onChange={(on) => setDisplaySettings({ theme: on ? "dark" : "light" })} />
         </div>
 
         <div className="settings-row settings-row-stack">
@@ -103,8 +60,10 @@ function SettingsDialog({ onClose }) {
         </div>
 
         <div className="settings-row">
-          <div><strong>High contrast</strong><small>Darker text and lines.</small></div>
-          <Switch id="set-contrast" checked={settings.contrast === "high"} onChange={(on) => setDisplaySettings({ contrast: on ? "high" : "normal" })} />
+          {/* NOTE: the dark theme always uses high contrast, so its switch shows
+              ON and locked. The vendor's own choice comes back in light theme. */}
+          <div><strong>High contrast</strong><small>{dark ? "Already on with the dark theme." : "Darker text and lines."}</small></div>
+          <Switch id="set-contrast" disabled={dark} checked={dark || settings.contrast === "high"} onChange={(on) => setDisplaySettings({ contrast: on ? "high" : "normal" })} />
         </div>
 
         <div className="confirm-actions">

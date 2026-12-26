@@ -4,7 +4,7 @@ import Icon from "./components/Icon.jsx";
 import AutoTranslate from "./i18n/AutoTranslate.jsx";
 import PageTabs, { firstPage, isActiveItem, itemFor } from "./components/PageTabs.jsx";
 import { askConfirm } from "./components/ConfirmDialog.jsx";
-import React, { useRef, useEffect, useState, lazy, Suspense } from "react";
+import React, { useMemo, useRef, useEffect, useState, lazy, Suspense } from "react";
 import NotificationList, { useNotificationState } from "./components/NotificationList.jsx";
 import Messages, { useUnreadMessages } from "./components/Messages.jsx";
 import "./App.css";
@@ -30,7 +30,8 @@ import { FISH_SCANNER } from "./features.js";
 import { buildXlsx } from "./api/reportExport.js";
 import { SUGGESTION_REASONS, reasonLabel } from "./api/suggestionReasons.js";
 import { NotificationBell, UserAvatar } from "./components/UserAvatar.jsx";
-import { FishPicker, FishPicture, FishPreview, FishThumb } from "./components/FishPhoto.jsx";
+import { FishPhotoView, FishPicker, FishPicture, FishThumb } from "./components/FishPhoto.jsx";
+import FishMultiSelect from "./components/FishMultiSelect.jsx";
 import { AnnouncementPopup, useAnnouncements } from "./components/Announcements.jsx";
 import { LANGUAGES, LanguageContext, translate, useLanguageSetting, useT } from "./i18n/vendor.js";
 import PagedTable from "./components/PagedTable.jsx";
@@ -79,11 +80,13 @@ function Vendor({ onLogout, currentUser }) {
   const [fishInfoId, setFishInfoId] = useState(null);
 
   const [publishedPrices, setPublishedPrices] = useState([]);
-  const [priceMunicipalities, setPriceMunicipalities] = useState([]);
   const [municipalityOptions, setMunicipalityOptions] = useState([]);
   const [registeredFishSpecies, setRegisteredFishSpecies] = useState([]);
   const [speciesLoadError, setSpeciesLoadError] = useState("");
   const [selectedPriceMunicipality, setSelectedPriceMunicipality] = useState(identity.municipality || "");
+  // Fish chosen in the pricing tools; shared, so it stays the same when the
+  // vendor moves between Fair Price Calculator, Suggested Price and Profit Helper.
+  const [toolSpeciesId, setToolSpeciesId] = useState("");
   const [publishedLoading, setPublishedLoading] = useState(true);
   const [publishedError, setPublishedError] = useState("");
 
@@ -129,7 +132,6 @@ function Vendor({ onLogout, currentUser }) {
         const data = await response.json();
         const rows = Array.isArray(data) ? data : data?.results;
         if (Array.isArray(rows) && !cancelled) {
-          setPriceMunicipalities(rows.map((row) => row.name).filter(Boolean));
           setMunicipalityOptions(rows.filter((row) => row.is_active !== false).map((row) => ({ id: row.id, name: row.name })));
         }
       } catch (_) {
@@ -232,6 +234,25 @@ useEffect(() => {
     setTimeout(() => setToast(""), 2600);
   };
 
+  // NOTE: which municipalities a vendor can choose. A municipality is listed
+  // only when it is ACTIVE (Admin -> Municipality & Market) and already has a
+  // published price, plus the vendor's own. So only Cebu City shows for now,
+  // and a new municipality appears by itself once the Admin adds it and its
+  // first price is published.
+  const priceMunicipalities = useMemo(() => {
+    const key = (name) => String(name || "").trim().toLowerCase();
+    const priced = new Set(publishedPrices.map((r) => key(r.municipality_name)));
+    const own = key(identity.municipality);
+    return municipalityOptions.map((m) => m.name).filter((name) => priced.has(key(name)) || key(name) === own);
+  }, [municipalityOptions, publishedPrices, identity.municipality]);
+  // With one choice, that municipality is selected; a choice that is no
+  // longer listed goes back to "All municipalities".
+  useEffect(() => {
+    if (!priceMunicipalities.length) return;
+    if (priceMunicipalities.length === 1) setSelectedPriceMunicipality(priceMunicipalities[0]);
+    else setSelectedPriceMunicipality((now) => (now && !priceMunicipalities.includes(now) ? "" : now));
+  }, [priceMunicipalities]);
+
   // Fish this vendor sells, chosen at registration or in My Profile.
   const myFish = (account.profile?.verification?.species_sold || []).map((fish) => String(fish.id));
   const mineFirst = (list) => [...list].sort((a, b) =>
@@ -270,14 +291,14 @@ useEffect(() => {
     {
       label: "SUGGESTIONS",
       items: [
-        { name: "Submit Suggested Price", icon: "pencil" },
         { name: "My Suggested Prices", icon: "list", tabs: ["My Suggested Prices", "Community Average"] },
       ],
     },
     {
       label: "TOOLS",
       items: [
-        { name: "Fair Price Calculator", icon: "calculator" },
+        // NOTE: the three pricing tools are tabs of one menu button.
+        { name: "Fair Price Calculator", icon: "calculator", tabs: ["Fair Price Calculator", "Submit Suggested Price", "Profit Helper"] },
         { name: "Export Reports", icon: "file" },
       ],
     },
@@ -291,6 +312,12 @@ useEffect(() => {
     },
   ];
 
+  // The bottom button to highlight on phones: the open page itself, or the
+  // first tab of its group when the open page has no button of its own.
+  const bottomPages = ["Dashboard", "Current Fish Prices", "Submit Suggested Price", "Fair Price Calculator"];
+  const openItem = itemFor(menuGroups, activePage);
+  const bottomPage = bottomPages.includes(activePage) ? activePage : openItem?.tabs && firstPage(openItem);
+
   const renderPage = () => {
     switch (activePage) {
       case "Current Fish Prices":
@@ -298,11 +325,13 @@ useEffect(() => {
       case "Price Trends":
         return <PriceTrends registeredSpecies={registeredFishSpecies} myFish={myFish} speciesLoadError={speciesLoadError} records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} />;
       case "Price Forecast":
-        return <Suspense fallback={<div className="panel" style={{ padding: 24 }}>Loading forecast…</div>}><ForecastView species={registeredFishSpecies} municipalities={municipalityOptions} defaultMunicipalityId={currentUser?.municipality_id} notify={notify} description="Short-term price estimates to help you decide when to sell." /></Suspense>;
+        return <Suspense fallback={<div className="panel" style={{ padding: 24 }}>Loading forecast…</div>}><ForecastView species={registeredFishSpecies} municipalities={municipalityOptions.filter((m) => !priceMunicipalities.length || priceMunicipalities.includes(m.name))} defaultMunicipalityId={currentUser?.municipality_id} notify={notify} description="Short-term price estimates to help you decide when to sell." /></Suspense>;
       case "Submit Suggested Price":
         return (
           <SubmitSuggestedPrice
             draft={suggestionDraft}
+            startSpeciesId={toolSpeciesId}
+            onSpeciesChange={setToolSpeciesId}
             onDraftUsed={() => setSuggestionDraft(null)}
             registeredSpecies={speciesForVendor}
             myFish={myFish}
@@ -335,8 +364,10 @@ useEffect(() => {
   );
       case "Community Average":
         return <CommunityAverage averages={communityAverages} publishedPrices={publishedPrices} loading={communityLoading || publishedLoading} error={communityError || publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} onRefresh={() => setCommunityRefresh((n) => n + 1)} />;
+      // Both tabs are the same component; "Profit Helper" shows its own part.
       case "Fair Price Calculator":
-        return <FairPriceCalculator records={publishedPrices} registeredSpecies={speciesForVendor} myFish={myFish} speciesLoadError={speciesLoadError} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} notify={notify}
+      case "Profit Helper":
+        return <FairPriceCalculator view={activePage === "Profit Helper" ? "profit" : "calculator"} speciesId={toolSpeciesId} setSpeciesId={setToolSpeciesId} records={publishedPrices} registeredSpecies={speciesForVendor} myFish={myFish} speciesLoadError={speciesLoadError} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} notify={notify}
           onSuggestPrice={(draft) => { setActivePage("Submit Suggested Price"); setSuggestionDraft(draft); }} />;
       case "Export Reports":
         return <ExportReports mySuggestions={mySuggestions} suggestionsLoading={suggestionsLoading} suggestionsError={suggestionsError} records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} registeredSpecies={registeredFishSpecies} notify={notify} />;
@@ -448,7 +479,7 @@ useEffect(() => {
         <nav className="bottom-nav" aria-label={t("Main menu")}>
           {[["home", "Home", "Dashboard"], ["fish", "Prices", "Current Fish Prices"], ["pencil", "Suggest", "Submit Suggested Price"], ["calculator", "Calculator", "Fair Price Calculator"], ["menu", "More", null]].map(([icon, label, page]) => (
             <button key={label} type="button"
-              className={page && (activePage === page || itemFor(menuGroups, activePage)?.tabs?.includes(page)) ? "active" : ""}
+              className={page && page === bottomPage ? "active" : ""}
               onClick={() => (page ? setActivePage(page) : setMenuOpen(true))}>
               <span className="bottom-nav-icon" aria-hidden="true"><Icon name={icon} size={20} /></span>{t(label)}
             </button>
@@ -527,14 +558,13 @@ function MyFishCard({ account, species, notify }) {
         <div className="config-icon green">🐟</div>
         <div><h3>{t("Fish I Sell")}</h3><p>{t("These appear first on your dashboard.")}</p></div>
       </div>
-      <div className="species-chips">
-        {species.map((fish) => (
-          <label key={fish.id} className={`species-chip ${current.includes(fish.id) ? "on" : ""}`}>
-            <input type="checkbox" checked={current.includes(fish.id)} onChange={() => toggle(fish.id)} />
-            <FishThumb fish={fish} size={26} />
-            {fish.name}
-          </label>
-        ))}
+      {/* NOTE: only the chosen fish are shown, as picture cards; the full list
+          (over 100 fish) opens in a searchable dropdown. */}
+      <div className="my-fish-picker">
+        <label htmlFor="my-fish-select">{t("Add or remove fish")}</label>
+        <FishMultiSelect id="my-fish-select" fish={species} selected={current} onToggle={toggle}
+          placeholder={t("Select the fish you sell")} listLabel={t("Fish I Sell")} />
+        {current.length === 0 && <p className="my-fish-none">{t("No fish chosen yet. Tap the box above to choose.")}</p>}
       </div>
       <button className="primary-btn full-btn" onClick={save} disabled={saving || chosen === null || current.length === 0}>
         {saving ? t("Saving…") : t("Save Fish List")}
@@ -593,6 +623,40 @@ function buildVendorNotifications(mySuggestions, publishedPrices = [], announcem
    PRICE TRENDS (past)
    ================================================================ */
 
+// The newest of several price rows (e.g. one per market).
+const newestPrice = (rows) =>
+  rows.reduce((best, r) => (!best || String(r.recorded_date) > String(best.recorded_date) ? r : best), null);
+
+/*
+ * NOTE: FishFeature: one wide panel with a large fish photo on the left, and
+ * on the right the fish's name, its latest official price and the choices
+ * (children). Used by Price Trends and Profit Helper, so the photo is easy
+ * to see and the space is used.
+ */
+function FishFeature({ fish, myFish = [], latest, t, children }) {
+  return (
+    <div className="panel fish-feature">
+      <div className="fish-feature-photo"><FishPhotoView fish={fish} /></div>
+      <div className="fish-feature-main">
+        <div className="fish-feature-head">
+          <div>
+            <h3>{fish?.name || t("Fish Species")}</h3>
+            {fish?.scientific_name && <em>{fish.scientific_name}</em>}
+            {fish && myFish.includes(String(fish.id)) && <span className="badge success">{t("Your fish")}</span>}
+          </div>
+          <div className="fish-feature-price">
+            <span>{t("Latest official price")}</span>
+            <strong>{latest ? <>{peso(latest.price_per_kg)}<small> / kg</small></> : t("Not available")}</strong>
+            {latest && <small>{latest.municipality_name} · {String(latest.recorded_date).slice(0, 10)}</small>}
+          </div>
+        </div>
+        <div className="fish-feature-fields">{children}</div>
+        {fish?.photo_credit && <small className="fish-credit">{t("Photo")}: {fish.photo_credit}</small>}
+      </div>
+    </div>
+  );
+}
+
 function PriceTrends({ registeredSpecies = [], myFish = [], speciesLoadError = "", records: recentRecords = [], loading: recentLoading, error: recentError, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "" }) {
   const t = useT();
   const [speciesId, setSpeciesId] = useState("");
@@ -618,6 +682,7 @@ function PriceTrends({ registeredSpecies = [], myFish = [], speciesLoadError = "
   const error = recentError || older.error;
 
   const speciesName = speciesOptions.find((s) => s.id === selectedSpecies)?.name || "Fish species";
+  const latestPrice = newestPrice(latestPublishedRows(records, municipality).filter((r) => String(r.fish_species) === selectedSpecies));
   const today = new Date();
   const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   const rangeStart = shownRange === "all" ? "0000-01-01" : daysAgo(Number(shownRange));
@@ -657,28 +722,33 @@ function PriceTrends({ registeredSpecies = [], myFish = [], speciesLoadError = "
       <div className="page-title">
         <div><h2>{t("Price Trends")}</h2><p>Historical LGU-published fish prices from AquaTimbang. No simulated prices.</p></div>
       </div>
-      <PriceMunicipalitySelector records={records} municipality={municipality} onMunicipalityChange={onMunicipalityChange} availableMunicipalities={availableMunicipalities} defaultMunicipality={defaultMunicipality} />
-      <div className="panel" style={{ padding: 18 }}>
-        <FishPicker
-          species={speciesOptions}
-          value={selectedSpecies}
-          onChange={setSpeciesId}
-          myFish={myFish}
-          labels={{ empty: t("No fish species registered"), noPhoto: t("No photo yet"), yours: t("Your fish"), group: t("Fish Species") }}
-        />
-      </div>
-      <div className="panel" style={{ padding: 18, marginTop: 16 }}>
-        <div className="filter-row" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
-          <label>Date range <select className="date-input" value={range} onChange={(e) => setRange(e.target.value)}>
+      {/* NOTE: one panel: a large photo, and beside it the choices and the latest price. */}
+      <FishFeature fish={speciesOptions.find((s) => s.id === selectedSpecies)} myFish={myFish} latest={latestPrice} t={t}>
+        <PriceMunicipalitySelector records={records} municipality={municipality} onMunicipalityChange={onMunicipalityChange} availableMunicipalities={availableMunicipalities} defaultMunicipality={defaultMunicipality} />
+        <div className="fish-feature-field">
+          <label htmlFor="trend-fish">{t("Fish Species")}</label>
+          <FishPicker
+            id="trend-fish"
+            preview={false}
+            species={speciesOptions}
+            value={selectedSpecies}
+            onChange={setSpeciesId}
+            myFish={myFish}
+            labels={{ empty: t("No fish species registered"), group: t("Fish Species") }}
+          />
+        </div>
+        <div className="fish-feature-field">
+          <label htmlFor="trend-range">{t("Date range")}</label>
+          <select id="trend-range" value={range} onChange={(e) => setRange(e.target.value)}>
             <option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="180">Last 180 days</option><option value="365">Last 12 months</option><option value="all">All history</option><option value="custom">Custom dates</option>
-          </select></label>
+          </select>
           {shownRange !== range && <span className="chart-note" style={{ margin: 0 }}>{t("Not enough prices in this range, so {range} is shown.", { range: RANGE_LABELS[shownRange] })}</span>}
-          {range === "custom" && <>
+          {range === "custom" && <div className="fish-feature-dates">
             <label>From <input type="date" className="date-input" value={fromDate} onChange={(e) => setFromDate(e.target.value)} /></label>
             <label>To <input type="date" className="date-input" value={toDate} onChange={(e) => setToDate(e.target.value)} /></label>
-          </>}
+          </div>}
         </div>
-      </div>
+      </FishFeature>
       {speciesLoadError && <p style={{ color: "#a16207", fontSize: 13, margin: "8px 0" }}>Species registry unavailable ({speciesLoadError}). Showing species found in published prices only.</p>}
       {loading ? <div className="panel" style={{ padding: 24 }}>Loading published price history…</div>
         : error ? <div className="panel" style={{ padding: 24, color: "#b91c1c" }}>Unable to load published prices: {error}</div>
@@ -717,6 +787,8 @@ function SubmitSuggestedPrice({
   // "Use this as my suggested price" button (cost per kg + fair markup).
   draft = null,
   onDraftUsed,
+  startSpeciesId = "",
+  onSpeciesChange,
   registeredSpecies = [],
   myFish = [],
   records = [],
@@ -724,7 +796,7 @@ function SubmitSuggestedPrice({
   notify,
 }) {
   const t = useT();
-  const [speciesId, setSpeciesId] = useState(draft?.speciesId ? String(draft.speciesId) : "");
+  const [speciesId, setSpeciesId] = useState(String(draft?.speciesId || startSpeciesId || ""));
   const [price, setPrice] = useState(draft?.price ? Number(draft.price).toFixed(2) : "");
   const [reason, setReason] = useState("");
   const [comment, setComment] = useState(draft?.comment || "");
@@ -759,6 +831,17 @@ function SubmitSuggestedPrice({
     .filter((r) => selectedIds.includes(String(r.fish_species)) && String(r.municipality) === String(municipalityId))
     .reduce((best, r) => (!best || r.recorded_date > best.recorded_date ? r : best), null);
   const officialNow = latest ? Number(latest.price_per_kg) : null;
+
+  // NOTE: Price guide beside the form: the official prices of this fish in the
+  // vendor's municipality over the last 30 days.
+  //   average = sum of the prices / how many prices
+  const guide = records
+    .filter((r) => selectedIds.includes(String(r.fish_species)) && String(r.municipality) === String(municipalityId)
+      && String(r.recorded_date) >= daysAgo(30) && Number(r.price_per_kg) > 0)
+    .map((r) => Number(r.price_per_kg));
+  const guideStats = guide.length
+    ? { low: Math.min(...guide), high: Math.max(...guide), avg: guide.reduce((a, b) => a + b, 0) / guide.length }
+    : null;
 
   const parsed = Number(price);
   const valid =
@@ -861,7 +944,7 @@ function SubmitSuggestedPrice({
             <FishPicker
               species={fishChoices}
               value={speciesId}
-              onChange={setSpeciesId}
+              onChange={(id) => { setSpeciesId(id); onSpeciesChange?.(id); }}
               myFish={myFish}
               preview={false}
               disabled={submitting}
@@ -933,7 +1016,7 @@ function SubmitSuggestedPrice({
             <small className="field-help">{t("You can write in English, Filipino, or Cebuano.")}</small>
           </div>
 
-          <div className="info-box">
+          <div className="info-box suggest-how">
             {t("How it is used: the system groups the reasons of all vendors. When enough vendors suggest (set by the Administrator) and most of them give the same reason, their median price moves the next price published by the LGU, together with the price history.")}
           </div>
 
@@ -952,12 +1035,34 @@ function SubmitSuggestedPrice({
           </button>
         </div>
 
-        <FishPreview
-          className="fish-preview-side"
-          fish={selectedSpecies}
-          myFish={myFish}
-          labels={{ noPhoto: t("No photo yet"), yours: t("Your fish") }}
-        />
+        <aside className="suggest-side">
+          <div className="config-card suggest-photo">
+            <FishPhotoView fish={selectedSpecies} />
+            <div className="suggest-fish">
+              <h3>{selectedSpecies?.name || t("Fish Species")}</h3>
+              {selectedSpecies?.scientific_name && <em>{selectedSpecies.scientific_name}</em>}
+              {selectedSpecies && myFish.includes(String(selectedSpecies.id)) && <span className="badge success">{t("Your fish")}</span>}
+              {selectedSpecies?.photo_credit && <small className="fish-credit">{t("Photo")}: {selectedSpecies.photo_credit}</small>}
+            </div>
+          </div>
+
+          <div className="config-card price-guide">
+            <h3>{t("Price guide")}</h3>
+            <p>{t("Official prices of this fish in your municipality, last 30 days.")}</p>
+            {guideStats ? (
+              <dl>
+                <div><dt>{t("Lowest")}</dt><dd>{peso(guideStats.low)}</dd></div>
+                <div className="avg"><dt>{t("Average")}</dt><dd>{peso(guideStats.avg)}</dd></div>
+                <div><dt>{t("Highest")}</dt><dd>{peso(guideStats.high)}</dd></div>
+              </dl>
+            ) : <p className="price-guide-empty">{t("No official price in the last 30 days.")}</p>}
+            {valid && officialNow > 0 && (
+              <p className="price-guide-yours">
+                {t("Your price")}: <strong>{peso(parsed)}</strong> <span>({diffPct >= 0 ? "+" : "−"}{Math.abs(diffPct).toFixed(1)}% {t("compared with the current price")})</span>
+              </p>
+            )}
+          </div>
+        </aside>
       </div>
     </>
   );
@@ -1188,9 +1293,10 @@ function CommunityAverage({ averages = [], publishedPrices = [], loading, error,
    FAIR PRICE CALCULATOR
    ================================================================ */
 
-function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = [], speciesLoadError = "", loading, error, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "", notify, onSuggestPrice }) {
+// NOTE: view = "calculator" shows Weight x Price; view = "profit" shows the
+// Profit Helper and the end-of-day record. They were one long page before.
+function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, records = [], registeredSpecies = [], myFish = [], speciesLoadError = "", loading, error, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "", notify, onSuggestPrice }) {
   const t = useT();
-  const [speciesId, setSpeciesId] = useState("");
   const [weight, setWeight] = useState("");
   // Goes up when an end-of-day record is saved, so the Profit Helper
   // re-computes the expected unsold %.
@@ -1272,6 +1378,41 @@ function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = []
     else notify?.("Could not remove the calculation.");
   };
 
+  if (view === "profit") {
+    return (
+      <>
+        <div className="page-title"><div>
+          <h2>{t("Profit Helper")}</h2>
+          <p>{t("Enter what you paid at the fish port to see your profit and a fair selling price.")}</p>
+        </div></div>
+        {loading && <div className="panel" style={{ padding: 16, marginBottom: 16 }}>Loading published LGU prices…</div>}
+        {error && <div className="panel" style={{ padding: 16, marginBottom: 16, color: "#b91c1c" }}>Unable to load published prices: {error}</div>}
+        <FishFeature fish={speciesOptions.find((s) => s.id === selectedSpecies)} myFish={myFish} latest={latest} t={t}>
+          <PriceMunicipalitySelector records={records} municipality={municipality} onMunicipalityChange={onMunicipalityChange} availableMunicipalities={availableMunicipalities} defaultMunicipality={defaultMunicipality} />
+          <div className="fish-feature-field">
+            <label htmlFor="profit-fish">{t("Fish Species")}</label>
+            <FishPicker id="profit-fish" preview={false} species={speciesOptions} value={selectedSpecies} onChange={setSpeciesId} myFish={myFish}
+              labels={{ empty: t("No fish species registered"), group: t("Fish Species") }} />
+          </div>
+        </FishFeature>
+        <ProfitHelper
+          t={t}
+          speciesId={selectedSpecies}
+          speciesName={speciesName}
+          municipalityId={latest?.municipality ? String(latest.municipality) : ""}
+          municipality={municipality}
+          lguPrice={unit}
+          onSuggestPrice={onSuggestPrice}
+          leftoverVersion={leftoverVersion}
+        />
+        {selectedSpecies && (
+          <LeftoverLog t={t} speciesId={selectedSpecies} speciesName={speciesName} notify={notify}
+            onSaved={() => setLeftoverVersion((v) => v + 1)} />
+        )}
+      </>
+    );
+  }
+
   return (
     <>
       <div className="page-title"><div>
@@ -1282,7 +1423,20 @@ function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = []
         <strong>{t("Reference calculation only")}</strong>
         <p>{t("The amount is based on the latest published LGU price for the selected municipality. Actual transactions may differ.")}</p>
       </div></div>
-      <PriceMunicipalitySelector records={records} municipality={municipality} onMunicipalityChange={onMunicipalityChange} availableMunicipalities={availableMunicipalities} defaultMunicipality={defaultMunicipality} />
+      <FishFeature fish={speciesOptions.find((s) => s.id === selectedSpecies)} myFish={myFish} latest={latest} t={t}>
+        <PriceMunicipalitySelector records={records} municipality={municipality} onMunicipalityChange={onMunicipalityChange} availableMunicipalities={availableMunicipalities} defaultMunicipality={defaultMunicipality} />
+        <div className="fish-feature-field">
+          <label htmlFor="calc-fish">{t("Fish Species")}</label>
+          <FishPicker id="calc-fish" preview={false} species={speciesOptions} value={selectedSpecies} onChange={setSpeciesId} myFish={myFish}
+            labels={{ empty: t("No fish species registered"), group: t("Fish Species") }} />
+        </div>
+        {FISH_SCANNER && (
+          <div className="scan-row">
+            <ScanFishButton t={t} species={speciesOptions} selectedId={selectedSpecies} onPicked={setSpeciesId} />
+            <small>{t("Take a photo of your fish to help build the AquaTimbang fish scanner.")}</small>
+          </div>
+        )}
+      </FishFeature>
       {!municipality && <div className="panel" style={{ padding: 16, marginBottom: 16 }}>{t("Select a specific municipality to calculate a price.")}</div>}
       {speciesLoadError && <p style={{ color: "#a16207", fontSize: 13 }}>Species registry unavailable ({speciesLoadError}). Showing species found in published prices only.</p>}
       {loading && <div className="panel" style={{ padding: 16, marginBottom: 16 }}>Loading published LGU prices…</div>}
@@ -1292,21 +1446,6 @@ function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = []
           <div className="config-header"><div className="config-icon blue">🧮</div><div>
             <h3>{t("Compute Reference Amount")}</h3><p>{t("Weight × latest published price per kilogram")}</p>
           </div></div>
-          <div className="form-group"><label>{t("Fish Species")}</label>
-            <FishPicker
-              species={speciesOptions}
-              value={selectedSpecies}
-              onChange={setSpeciesId}
-              myFish={myFish}
-              labels={{ empty: t("No fish species registered"), noPhoto: t("No photo yet"), yours: t("Your fish"), group: t("Fish Species") }}
-            />
-            {FISH_SCANNER && (
-              <div className="scan-row">
-                <ScanFishButton t={t} species={speciesOptions} selectedId={selectedSpecies} onPicked={setSpeciesId} />
-                <small>{t("Take a photo of your fish to help build the AquaTimbang fish scanner.")}</small>
-              </div>
-            )}
-          </div>
           <div className="form-group"><label htmlFor="calc-weight">{t("Weight in Kilograms")}</label>
             <div className="input-with-unit"><input id="calc-weight" type="number" value={weight} min="0.01" step="0.01" placeholder="0.00" onChange={(e) => setWeight(e.target.value)} /><span>kg</span></div>
           </div>
@@ -1340,20 +1479,6 @@ function FairPriceCalculator({ records = [], registeredSpecies = [], myFish = []
           </div>)}</div>
         </div>
       </div>
-      <ProfitHelper
-        t={t}
-        speciesId={selectedSpecies}
-        speciesName={speciesName}
-        municipalityId={latest?.municipality ? String(latest.municipality) : ""}
-        municipality={municipality}
-        lguPrice={unit}
-        onSuggestPrice={onSuggestPrice}
-        leftoverVersion={leftoverVersion}
-      />
-      {selectedSpecies && (
-        <LeftoverLog t={t} speciesId={selectedSpecies} speciesName={speciesName} notify={notify}
-          onSaved={() => setLeftoverVersion((v) => v + 1)} />
-      )}
     </>
   );
 }
@@ -1540,26 +1665,23 @@ function latestPublishedRows(records, municipality) {
 }
 function PriceMunicipalitySelector({ records, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "" }) {
   const t = useT();
-  // Preserve all registered municipalities even when none has a published price.
-  const names = [
-    ...availableMunicipalities,
-    ...(records || []).map((record) => record.municipality_name),
-    defaultMunicipality,
-    municipality,
-  ];
+  // NOTE: the list is worked out in Vendor (active and with prices). The names in the
+  // price records are used only when that list could not be loaded.
+  const names = availableMunicipalities.length
+    ? availableMunicipalities
+    : [...(records || []).map((record) => record.municipality_name), defaultMunicipality, municipality];
   const unique = new Map();
   names.forEach((value) => {
     const name = String(value || "").trim();
     if (name && !unique.has(name.toLowerCase())) unique.set(name.toLowerCase(), name);
   });
   const options = [...unique.values()].sort((a, b) => a.localeCompare(b));
-  return <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 16 }}>
-    <label htmlFor="published-municipality" style={{ fontWeight: 600 }}>{t("Municipality:")}</label>
-    <select id="published-municipality" value={municipality} onChange={(e) => onMunicipalityChange(e.target.value)} style={{ minWidth: 220, maxWidth: "100%", padding: "10px 12px", border: "1px solid #cbd5e1", borderRadius: 8, background: "white" }}>
-      <option value="">{t("All municipalities")}</option>
+  return <div className="municipality-select">
+    <label htmlFor="published-municipality">{t("Municipality")}</label>
+    <select id="published-municipality" value={municipality} onChange={(e) => onMunicipalityChange(e.target.value)}>
+      {options.length !== 1 && <option value="">{t("All municipalities")}</option>}
       {options.map((name) => <option key={name} value={name}>{name}</option>)}
     </select>
-    <span style={{ color: "#64748b", fontSize: 13 }}>{t("Municipalities remain selectable even when they have no published prices.")}</span>
   </div>;
 }
 function PublishedState({ loading, error, records, municipality }) {
@@ -1652,10 +1774,14 @@ function LiveVendorDashboard({ records, loading, error, municipality, onMunicipa
         </div>
       )}
     </div>
-    <div className="config-grid" style={{ marginBottom: 18 }}>
+    <div className="config-grid dash-stats">
       <div className="config-card"><h3>{t("Published Species")}</h3><h2>{loading ? "…" : rows.length}</h2></div>
       <div className="config-card"><h3>{t("Average Published Price / KG")}</h3><h2>{loading ? "…" : peso(average)}</h2></div>
-      <div className="config-card"><h3>{t("My Pending Suggestions")}</h3><h2>{pending}</h2></div>
+      {/* NOTE: opens the vendor's suggestion history. */}
+      <button type="button" className="config-card stat-link" onClick={() => goTo("My Suggested Prices")}>
+        <h3>{t("My Pending Suggestions")}</h3><h2>{pending}</h2>
+        <span className="stat-link-hint">{t("See my suggested prices")} <span aria-hidden="true">→</span></span>
+      </button>
     </div>
     <PublishedState loading={loading} error={error} records={records} municipality={municipality} />
     {!loading && !error && rows.length > 0 && <div className="panel" style={{ overflowX: "auto" }}><div className="panel-header"><div><h3>{t("Latest Official Fish Prices")}</h3><p>{t("Only LGU-published records")}</p></div><button className="primary-btn" onClick={() => goTo("Current Fish Prices")}>{t("View All Prices")}</button></div><PagedTable><thead><tr><th>{t("SPECIES")}</th><th>{t("PRICE / KG")}</th><th>{t("AS OF")}</th></tr></thead><tbody>{rows.slice(0, 8).map((r) => <tr key={`${r.fish_species}-${r.municipality}-${r.market || ""}`}><td><FishName row={r} species={species} myFish={myFish} onFishClick={onFishClick} />{r.market_name ? <small className="market-tag">{r.market_name}</small> : null}</td><td><strong>{peso(r.price_per_kg)}</strong></td><td>{r.recorded_date}</td></tr>)}</tbody></PagedTable></div>}
