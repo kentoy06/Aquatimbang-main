@@ -3485,3 +3485,85 @@ class PriceListCorrectionsBatchTests(TestCase):
         counts = [len(row["corrections"]) for row in rows]
         self.assertEqual(counts, [1, 0, 0, 0, 1])
         self.assertEqual(rows[4]["corrections"][0]["new_price"], "160.00")
+
+
+class SuggestionFromCostsTests(TestCase):
+    """NOTE: one tap in the Profit Helper files the computed price with its costs."""
+
+    URL = "/api/vendor-suggestions/from-costs/"
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+
+    def costs(self, **extra):
+        return {"fish_species": self.fish.pk, "kilos": "20", "buy_price": "180", "condition": "fresh",
+                "costs": {"ice": "100", "transport": "120", "stall": "80"}, **extra}
+
+    def official(self, price):
+        PriceRecord.objects.create(fish_species=self.fish, municipality=self.cebu, price_per_kg=Decimal(price),
+                                   recorded_date=timezone.localdate() - _timedelta(days=1), status="published")
+
+    def test_preview_computes_but_saves_nothing(self):
+        from .models import VendorPriceSuggestion
+        data = self.api(self.vendors[0]).post(self.URL, self.costs(preview=True), format="json").data
+        # 3,900 / 19 kg = 205.26 per kg; + 20% = 246.32 (the example in PANEL-NOTES).
+        self.assertEqual(data["details"]["total_cost"], 3900)
+        self.assertEqual(data["details"]["cost_per_kg"], 205.26)
+        self.assertEqual(data["price"], 246.32)
+        self.assertEqual(data["reason"]["category"], "own_costs")
+        self.assertFalse(VendorPriceSuggestion.objects.exists())
+
+    def test_submit_saves_price_costs_and_reason(self):
+        done = self.api(self.vendors[0]).post(self.URL, self.costs(expected_price=246.32), format="json")
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertEqual(done.data["suggested_price"], "246.32")
+        self.assertEqual(done.data["cost_details"]["costs"], {"ice": 100, "transport": 120, "stall": 80})
+        self.assertTrue(done.data["cost_details"]["reason_auto"])
+        self.assertEqual(done.data["municipality_name"], "Cebu City")
+
+    def test_vendor_can_choose_another_reason(self):
+        done = self.api(self.vendors[0]).post(self.URL, self.costs(expected_price=246.32, reason_category="low_catch"), format="json")
+        self.assertEqual(done.data["reason_category"], "low_catch")
+        self.assertFalse(done.data["cost_details"]["reason_auto"])
+
+    def test_whole_peso_price_is_accepted(self):
+        # The browser sends 240, not 240.0: 19 kg x 200 = 3,800 / 19 kg = 200; + 20% = 240.
+        done = self.api(self.vendors[0]).post(self.URL, self.costs(buy_price="190", costs={}, expected_price=240), format="json")
+        self.assertEqual(done.status_code, 201, done.data)
+
+    def test_a_changed_price_is_not_saved(self):
+        from .models import VendorPriceSuggestion
+        done = self.api(self.vendors[0]).post(self.URL, self.costs(expected_price=200), format="json")
+        self.assertEqual(done.status_code, 409)
+        self.assertFalse(VendorPriceSuggestion.objects.exists())
+
+    def test_wrong_input_and_other_roles_are_refused(self):
+        api = self.api(self.vendors[0])
+        for bad in ({"kilos": "0"}, {"buy_price": "NaN"}, {"costs": {"ice": "-5"}}, {"costs": {"bribe": "5"}}, {"fish_species": 99999}):
+            self.assertEqual(api.post(self.URL, self.costs(preview=True, **bad), format="json").status_code, 400, bad)
+        lgu = self.make("lgu", Role.objects.get_or_create(name="LGU Officer")[0])
+        self.assertEqual(self.api(lgu).post(self.URL, self.costs(preview=True), format="json").status_code, 403)
+
+    def test_costs_cannot_be_faked_in_the_normal_form(self):
+        done = self.api(self.vendors[0]).post("/api/vendor-suggestions/", {
+            "fish_species": self.fish.pk, "suggested_price": "500", "reason_category": "weather", "cost_details": {"price": 500}}, format="json")
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertIsNone(done.data["cost_details"])
+
+    def test_reason_comes_from_the_records(self):
+        from .cost_suggestion import pick_reason
+        from .models import ClosedFishingSeason
+        today = timezone.localdate()
+        pick = lambda price: pick_reason(self.fish, self.cebu, price)["category"]  # noqa: E731
+        self.official("200")
+        ExternalFactor.objects.create(date=today - _timedelta(days=10), fuel_price=Decimal("60"))
+        latest = ExternalFactor.objects.create(date=today, fuel_price=Decimal("61"))
+        self.assertEqual(pick(246), "own_costs")   # fuel rose only 1.7%
+        latest.fuel_price = Decimal("63")
+        latest.save()
+        self.assertEqual(pick(246), "fuel_price")  # fuel rose 5%
+        self.assertEqual(pick(190), "own_costs")   # not above the official price
+        season = ClosedFishingSeason.objects.create(name="Test", area="Cebu", start_month=1, start_day=1, end_month=12, end_day=31)
+        season.species.add(self.fish)
+        self.assertEqual(pick(246), "closed_season")
+        latest.weather = "stormy"
+        latest.save()
+        self.assertEqual(pick(246), "weather")

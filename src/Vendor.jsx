@@ -28,6 +28,7 @@ import LeftoverLog from "./components/LeftoverLog.jsx";
 import { ScanFishButton } from "./components/ScanFish.jsx";
 import { FISH_SCANNER } from "./features.js";
 import { buildXlsx } from "./api/reportExport.js";
+import CostDetails from "./components/CostDetails.jsx";
 import { SUGGESTION_REASONS, reasonLabel } from "./api/suggestionReasons.js";
 import { NotificationBell, UserAvatar } from "./components/UserAvatar.jsx";
 import { FishPhotoView, FishPicker, FishPicture, FishThumb } from "./components/FishPhoto.jsx";
@@ -69,7 +70,7 @@ function Vendor({ onLogout, currentUser }) {
   // Phones: the menu slides in from the left.
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState("Dashboard");
-  // Price sent from the Profit Helper ("Use this as my suggested price") to
+  // Price sent from the Profit Helper ("Change it first") to
   // the Submit Suggested Price page: { speciesId, price, comment }. The page
   // copies it into its form when it opens and then clears it here, so the
   // next visit starts with an empty form.
@@ -368,7 +369,11 @@ useEffect(() => {
       case "Fair Price Calculator":
       case "Profit Helper":
         return <FairPriceCalculator view={activePage === "Profit Helper" ? "profit" : "calculator"} speciesId={toolSpeciesId} setSpeciesId={setToolSpeciesId} records={publishedPrices} registeredSpecies={speciesForVendor} myFish={myFish} speciesLoadError={speciesLoadError} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} notify={notify}
-          onSuggestPrice={(draft) => { setActivePage("Submit Suggested Price"); setSuggestionDraft(draft); }} />;
+          onSuggestPrice={(draft) => { setActivePage("Submit Suggested Price"); setSuggestionDraft(draft); }}
+          onSuggestionSent={(saved) => { setMySuggestions((prev) => [saved, ...prev]); notify(translate(language, "Your suggested price was sent to the LGU.")); }}
+          onOpenSuggestions={() => setActivePage("My Suggested Prices")}
+          // The newest suggestion with costs; its usual costs are filled in again.
+          lastBatch={mySuggestions.find((s) => s.costDetails)?.costDetails} />;
       case "Export Reports":
         return <ExportReports mySuggestions={mySuggestions} suggestionsLoading={suggestionsLoading} suggestionsError={suggestionsError} records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} registeredSpecies={registeredFishSpecies} notify={notify} />;
       case "Messages":
@@ -784,7 +789,7 @@ function PriceTrends({ registeredSpecies = [], myFish = [], speciesLoadError = "
 
 function SubmitSuggestedPrice({
   // Filled in when the vendor came from the Profit Helper's
-  // "Use this as my suggested price" button (cost per kg + fair markup).
+  // "Change it first" button (cost per kg + fair markup).
   draft = null,
   onDraftUsed,
   startSpeciesId = "",
@@ -798,7 +803,7 @@ function SubmitSuggestedPrice({
   const t = useT();
   const [speciesId, setSpeciesId] = useState(String(draft?.speciesId || startSpeciesId || ""));
   const [price, setPrice] = useState(draft?.price ? Number(draft.price).toFixed(2) : "");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(draft?.reason || "");
   const [comment, setComment] = useState(draft?.comment || "");
   // Remember (for the note below) that this form was filled from the Profit
   // Helper, then let the vendor page forget the draft.
@@ -1186,6 +1191,7 @@ function MySuggestedPrices({ mySuggestions, setMySuggestions, notify }) {
                         <>
                           {s.reasonCategory && <span className="badge pending" style={{ marginRight: 6 }}>{t(reasonLabel(s.reasonCategory))}</span>}
                           {s.comment || (!s.reasonCategory && <span className="muted-text">—</span>)}
+                          <CostDetails details={s.costDetails} price={s.suggestedPrice} t={t} />
                         </>
                       )}
                     </td>
@@ -1295,7 +1301,7 @@ function CommunityAverage({ averages = [], publishedPrices = [], loading, error,
 
 // NOTE: view = "calculator" shows Weight x Price; view = "profit" shows the
 // Profit Helper and the end-of-day record. They were one long page before.
-function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, records = [], registeredSpecies = [], myFish = [], speciesLoadError = "", loading, error, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "", notify, onSuggestPrice }) {
+function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, records = [], registeredSpecies = [], myFish = [], speciesLoadError = "", loading, error, municipality, onMunicipalityChange, availableMunicipalities = [], defaultMunicipality = "", notify, onSuggestPrice, onSuggestionSent, onOpenSuggestions, lastBatch }) {
   const t = useT();
   const [weight, setWeight] = useState("");
   // Goes up when an end-of-day record is saved, so the Profit Helper
@@ -1403,6 +1409,9 @@ function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, rec
           municipality={municipality}
           lguPrice={unit}
           onSuggestPrice={onSuggestPrice}
+          onSuggestionSent={onSuggestionSent}
+          onOpenSuggestions={onOpenSuggestions}
+          lastBatch={lastBatch}
           leftoverVersion={leftoverVersion}
         />
         {selectedSpecies && (

@@ -136,10 +136,35 @@ formula with the vendor's own numbers, e.g. "= 20 kg × ₱180.00 fish + ₱300.
 other costs", plus a "📐 How these numbers are calculated" list. Vendors can
 check every peso themselves (transparency), in English, Filipino and Cebuano.
 
-**"Use ₱… as my suggested price":** opens *Submit Suggested Price* with the
-cost-based price and a short cost breakdown filled in. The vendor picks a
-reason and submits, so the suggestion is backed by real costs (fair pricing +
-transparency).
+**"Make this your suggested price?" (one tap)**
+**Files:** `backend/api/cost_suggestion.py`, `MakeSuggestedPrice` in `ProfitHelper.jsx`, `src/components/CostDetails.jsx`
+
+The result of the Profit Helper becomes the vendor's suggested price with one
+button. The full computation (every cost, cost per kg, markup) is saved and
+shown to the LGU.
+
+| Step | Before | Now |
+|---|---|---|
+| Ice, transport, stall rent, etc. | Typed every time | Filled in from the last batch sent |
+| Price | Computed, then checked in another form | Computed by the server and sent |
+| Reason | Chosen by the vendor | Picked by the system (can be changed) |
+| Explanation | A comment | The whole cost table |
+
+**How the reason is picked** (first match). A market reason is used only when
+the price is **above** the latest official price:
+
+1. a storm was recorded today or yesterday → *Bad weather*
+2. a closed season covers this fish today → *Closed fishing season*
+3. fuel rose 3% or more in the last 14 days → *Higher fuel price*
+4. otherwise → *My actual costs*
+
+**Why the vendor still presses a button:** a suggested price can change the
+published price, so a person must agree to it. The server recomputes the price
+itself, so the costs shown to the LGU always match the price.
+
+**Limit to know:** when many vendors get the same picked reason, they count as
+agreeing on it (section 2). The other checks still apply: the minimum number of
+vendors, and prices within 15% of each other.
 
 ### 3a. Expected unsold or spoiled % (no more guessing)
 
@@ -375,9 +400,27 @@ not split or mixed → fair pricing and better market information.
 | Archiving unused vendor accounts | After 5 years without login, checked once a day | `archiving.py` |
 | Clearing old notifications | Removed automatically after a set number of days | Vendor dashboard |
 | Suggested selling price for vendors | Computed from their own costs | `ProfitHelper.jsx` |
+| Vendor's suggested price, reason and explanation | Made from the Profit Helper's result, sent with one tap (section 3) | `cost_suggestion.py` |
+| Usual costs in the Profit Helper | Filled in from the last batch sent | `ProfitHelper.jsx` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
 | **External factors (holiday, weather, fuel)** | Filled in once a day (section 7) | `auto_factors.py` |
+
+### Still done by hand (next to automate)
+
+| Task today | Who | Idea |
+|---|---|---|
+| End-of-day record: typing kilos bought again | Vendor | Fill in kilos and condition from today's Profit Helper batch; ask only "How many kilos are left?" |
+| Remembering to record leftovers | Vendor | Reminder notification at closing time |
+| Checking whether the price changed | Vendor | Notification when a fish they sell moves by a set % |
+| Publishing recommended prices fish by fish | LGU | One "Publish all" button for the prices with no large change; ask only about unusual ones |
+| Typing a new fuel price | LGU | Read it from an official source, if one offers data a program can read |
+| Checking new vendor registrations | LGU | Check required files and duplicates first, so the LGU only decides |
+| Making weekly or monthly reports | LGU, Administrator | Create them on a schedule |
+| Finding duplicate fish names (the "Merge all" button is there, but someone must open it) | LGU | Check on its own when a fish is added or imported, and notify the LGU |
+
+Decisions that affect the public (approving accounts, rejecting a price) should
+keep a person in charge.
 
 ---
 

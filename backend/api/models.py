@@ -922,6 +922,7 @@ class VendorPriceSuggestion(models.Model):
     REASON_CLOSED_SEASON = "closed_season"
     REASON_QUALITY = "quality_size"
     REASON_OVERSUPPLY = "oversupply"
+    REASON_OWN_COSTS = "own_costs"
     REASON_OTHER = "other"
     REASON_CHOICES = [
         (REASON_FUEL, "Higher fuel (diesel) price"),
@@ -932,6 +933,7 @@ class VendorPriceSuggestion(models.Model):
         (REASON_CLOSED_SEASON, "Closed fishing season"),
         (REASON_QUALITY, "Size or quality of the fish"),
         (REASON_OVERSUPPLY, "Too much supply, fish not selling"),
+        (REASON_OWN_COSTS, "My actual costs (fish, ice, transport)"),
         (REASON_OTHER, "Other reason"),
     ]
     reason_category = models.CharField(max_length=20, choices=REASON_CHOICES, default=REASON_OTHER)
@@ -940,6 +942,10 @@ class VendorPriceSuggestion(models.Model):
         decimal_places=2,
     )
     comment = models.TextField(blank=True)
+    # NOTE: filled in when the price came from the Profit Helper: kilos,
+    # buying price, each cost, cost per kg, markup % and the resulting price,
+    # computed by the server (cost_suggestion.py). Empty for typed prices.
+    cost_details = models.JSONField(null=True, blank=True)
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,

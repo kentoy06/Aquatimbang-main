@@ -240,20 +240,48 @@ const PHRASES = {
   ],
   "Use this price": ["Gamitin ang presyong ito", "Gamita kini nga presyo"],
   // Profit Helper -> Submit Suggested Price
-  "Suggest a price to the LGU": ["Magmungkahi ng presyo sa LGU", "Pagsugyot og presyo sa LGU"],
-  "Your cost {cost}/kg + {fair} markup = {price}/kg. Send it as your suggested price, with your costs as the explanation.": [
-    "Iyong gastos na {cost}/kg + {fair} na patong = {price}/kg. Ipadala ito bilang iyong mungkahing presyo, kasama ang iyong mga gastos bilang paliwanag.",
-    "Imong gasto nga {cost}/kg + {fair} nga patong = {price}/kg. Ipadala kini isip imong gisugyot nga presyo, uban ang imong mga gasto isip pasabot.",
-  ],
-  "The LGU price doesn't cover your costs. Tell the LGU: your cost {cost}/kg + {fair} markup = {price}/kg.": [
-    "Hindi sapat ang presyo ng LGU sa iyong gastos. Sabihin sa LGU: iyong gastos na {cost}/kg + {fair} na patong = {price}/kg.",
-    "Dili igo ang presyo sa LGU sa imong gasto. Isulti sa LGU: imong gasto nga {cost}/kg + {fair} nga patong = {price}/kg.",
-  ],
-  "Use {price} as my suggested price": ["Gamitin ang {price} bilang mungkahi kong presyo", "Gamita ang {price} isip akong gisugyot nga presyo"],
   "From your Profit Helper: your cost per kg plus a fair markup. Check the price, choose a reason, then submit.": [
     "Mula sa iyong Profit Helper: iyong gastos kada kg at patas na patong. Suriin ang presyo, pumili ng dahilan, saka ipadala.",
     "Gikan sa imong Profit Helper: imong gasto matag kg ug patas nga patong. Susiha ang presyo, pilia ang rason, dayon ipadala.",
   ],
+  // Profit Helper -> suggested price in one tap
+  "Make this your suggested price?": ["Gawin itong iyong mungkahing presyo?", "Himoon kini nga imong gisugyot nga presyo?"],
+  "Yes, make it my suggested price": ["Oo, gawin itong mungkahi kong presyo", "Oo, himoa kini nga akong gisugyot nga presyo"],
+  "Change it first": ["Baguhin muna", "Usba una"],
+  "Preparing your price…": ["Inihahanda ang iyong presyo…", "Giandam ang imong presyo…"],
+  "Sent to the LGU of {place} with this computation:": ["Ipapadala sa LGU ng {place} kasama ang kuwentang ito:", "Ipadala sa LGU sa {place} uban niini nga kuwenta:"],
+  "Sent: {price}/kg is now your suggested price.": ["Naipadala: {price}/kg na ang iyong mungkahing presyo.", "Napadala na: {price}/kg na ang imong gisugyot nga presyo."],
+  "The LGU sees your costs with it. You can still edit or withdraw it until the LGU reviews it.": [
+    "Makikita ng LGU ang iyong mga gastos. Puwede mo pa itong baguhin o bawiin hangga't hindi pa nasusuri ng LGU.",
+    "Makita sa LGU ang imong mga gasto. Pwede pa nimo kini usbon o bawion samtang wala pa kini masusi sa LGU.",
+  ],
+  "Your suggested price was sent to the LGU.": ["Naipadala na sa LGU ang iyong mungkahing presyo.", "Napadala na sa LGU ang imong gisugyot nga presyo."],
+  "Picked for you: {why}.": ["Pinili para sa iyo: {why}.", "Gipili para nimo: {why}."],
+  "a storm was recorded today or yesterday": ["may naitalang bagyo ngayon o kahapon", "adunay narekord nga bagyo karon o gahapon"],
+  "the closed fishing season covers this fish": ["sakop ng saradong panahon ng pangingisda ang isdang ito", "sakop sa sirado nga panahon sa pangisda kini nga isda"],
+  "the fuel price rose {pct}% in the last 14 days": ["tumaas nang {pct}% ang presyo ng krudo sa huling 14 na araw", "misaka og {pct}% ang presyo sa krudo sa miaging 14 ka adlaw"],
+  "the price comes from your own costs": ["galing sa sarili mong gastos ang presyo", "gikan sa imong kaugalingong gasto ang presyo"],
+  "My actual costs (fish, ice, transport)": ["Aking aktuwal na gastos (isda, yelo, pamasahe)", "Akong tinuod nga gasto (isda, yelo, plete)"],
+  "Filled in from your last batch. Change only what is different today.": [
+    "Pinunan mula sa huli mong batch. Baguhin lang ang naiiba ngayon.",
+    "Gipuno gikan sa imong miaging batch. Usba lang ang lahi karon.",
+  ],
+  "Cost per kg": ["Gastos kada kg", "Gasto matag kg"],
+  "Suggested price per kg": ["Mungkahing presyo kada kg", "Gisugyot nga presyo matag kg"],
+  "See the costs": ["Tingnan ang mga gastos", "Tan-awa ang mga gasto"],
+  "The vendor changed the price to {price} after this computation.": [
+    "Binago ng tindero ang presyo sa {price} pagkatapos ng kuwentang ito.",
+    "Giusab sa tindero ang presyo ngadto sa {price} human niini nga kuwenta.",
+  ],
+  "The price changed while you were looking at it. Check the new price, then try again.": [
+    "Nagbago ang presyo habang tinitingnan mo ito. Tingnan ang bagong presyo, saka subukan muli.",
+    "Nausab ang presyo samtang imong gitan-aw. Susiha ang bag-ong presyo, dayon sulayi pag-usab.",
+  ],
+  'Nothing is sent to the LGU until you press "Yes, make it my suggested price".': [
+    'Walang ipinapadala sa LGU hangga\'t hindi mo pinipindot ang "Oo, gawin itong mungkahi kong presyo".',
+    'Walay ipadala sa LGU hangtod imong pindoton ang "Oo, himoa kini nga akong gisugyot nga presyo".',
+  ],
+  "Try again": ["Subukan muli", "Sulayi pag-usab"],
   // Profit Helper formulas
   "{sales} expected sales − {cost} total cost": ["{sales} inaasahang benta − {cost} kabuuang gastos", "{sales} gidahom nga halin − {cost} tibuok gasto"],
   "{kg} kg × {price} fish + {other} other costs": ["{kg} kg × {price} isda + {other} ibang gastos", "{kg} kg × {price} isda + {other} ubang gasto"],
@@ -362,10 +390,6 @@ const PHRASES = {
   "Prices should stay about the same (around {avg}/kg).": [
     "Halos hindi magbabago ang presyo (mga {avg}/kg).",
     "Halos dili mausab ang presyo (mga {avg}/kg).",
-  ],
-  "For planning only. Nothing here is saved or shared with the LGU.": [
-    "Para sa pagpaplano lamang. Walang nase-save o ibinabahagi sa LGU.",
-    "Para sa pagplano lamang. Walay ma-save o ipaambit sa LGU.",
   ],
   "Save to History": ["I-save sa Kasaysayan", "I-save sa Kasaysayan"],
   "Saving…": ["Sine-save…", "Gi-save…"],

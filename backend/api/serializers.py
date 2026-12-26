@@ -1245,6 +1245,7 @@ class VendorPriceSuggestionSerializer(serializers.ModelSerializer):
             "reason_category",
             "reason_display",
             "comment",
+            "cost_details",
             "status",
             "status_display",
             "lgu_feedback",
@@ -1256,6 +1257,7 @@ class VendorPriceSuggestionSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "vendor",
             "municipality",
+            "cost_details",
             "status",
             "lgu_feedback",
             "reviewed_by",

@@ -2944,8 +2944,8 @@ class VendorPriceSuggestionViewSet(viewsets.ModelViewSet):
 
         raise PermissionDenied("You cannot access suggestions.")
 
-    @transaction.atomic
-    def perform_create(self, serializer):
+    def vendor_municipality(self):
+        """The municipality a vendor's suggestion is filed for (their own)."""
         if self.get_role() != "Fish Vendor":
             raise PermissionDenied(
                 "Only Fish Vendors can submit suggested prices."
@@ -2963,10 +2963,15 @@ class VendorPriceSuggestionViewSet(viewsets.ModelViewSet):
             raise PermissionDenied(
                 "Your assigned municipality is inactive."
             )
+        return municipality
 
+    @transaction.atomic
+    def perform_create(self, serializer, **extra):
+        municipality = self.vendor_municipality()
         suggestion = serializer.save(
             vendor=self.request.user,
             municipality=municipality,
+            **extra,
         )
         # Recalculate today's price of this fish from the history and the
         # vendors' suggestions; published automatically when they agree.
@@ -2987,6 +2992,53 @@ class VendorPriceSuggestionViewSet(viewsets.ModelViewSet):
                 "municipality": municipality.name,
             },
         )
+
+    @action(detail=False, methods=["post"], url_path="from-costs")
+    def from_costs(self, request):
+        """
+        NOTE: turns the Profit Helper's result into the vendor's suggested
+        price. The vendor's costs come in; the server computes the price and
+        picks the reason (cost_suggestion.py).
+          preview = true : only returns the price, details and reason
+          otherwise      : saves the suggestion with all its cost details
+        `expected_price` is the price the vendor saw and agreed to. If the
+        result changed since then (e.g. a new markup limit), nothing is saved.
+        """
+        from .cost_suggestion import CostInputSerializer, compute, pick_reason
+        municipality = self.vendor_municipality()
+        costs = CostInputSerializer(data=request.data)
+        costs.is_valid(raise_exception=True)
+        species = FishSpecies.objects.filter(pk=costs.validated_data["fish_species"], is_active=True).first()
+        if species is None:
+            return Response({"message": "Choose an active fish species."}, status=status.HTTP_400_BAD_REQUEST)
+
+        details = compute(request.user, species, costs.validated_data)
+        reason = pick_reason(species, municipality, details["price"])
+        if request.data.get("preview") is True:
+            return Response({"price": details["price"], "details": details, "reason": reason, "municipality": municipality.name})
+
+        try:
+            same_price = abs(float(request.data.get("expected_price")) - details["price"]) < 0.005
+        except (TypeError, ValueError):
+            same_price = False
+        if not same_price:
+            return Response(
+                {"message": "The price changed while you were looking at it. Check the new price, then try again."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        category = request.data.get("reason_category") or reason["category"]
+        # Shown to the LGU: whether the system or the vendor chose the reason.
+        details["reason_auto"] = category == reason["category"]
+        details["reason_why"] = reason if details["reason_auto"] else None
+        serializer = self.get_serializer(data={
+            "fish_species": species.pk,
+            "suggested_price": f"{details['price']:.2f}",
+            "reason_category": category,
+            "comment": request.data.get("comment") or "",
+        })
+        serializer.is_valid(raise_exception=True)
+        self.perform_create(serializer, cost_details=details)
+        return Response(self.get_serializer(serializer.instance).data, status=status.HTTP_201_CREATED)
 
     def own_pending_suggestion(self):
         """The vendor's own suggestion, if it is still waiting for review."""

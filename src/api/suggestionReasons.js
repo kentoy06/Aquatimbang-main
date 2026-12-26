@@ -8,6 +8,7 @@ export const SUGGESTION_REASONS = [
   ["closed_season", "Closed fishing season"],
   ["quality_size", "Size or quality of the fish"],
   ["oversupply", "Too much supply, fish not selling"],
+  ["own_costs", "My actual costs (fish, ice, transport)"],
   ["other", "Other reason"],
 ];
 
