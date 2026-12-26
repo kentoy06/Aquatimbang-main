@@ -217,7 +217,7 @@ and `src/components/FishProfileModal.jsx`
 |---|---|
 | Dark theme | Dark background, light text (photos keep their real colours). **High contrast is included.** |
 | Text size | Normal / Large / Extra large: the whole dashboard at 100% / 115% / 130% |
-| High contrast | Darker text and lines (+25% contrast), for the light theme |
+| High contrast | Darker text and colours, and clear dark borders on boxes, fields, buttons and tables, for the light theme |
 
 Saved on the device only (no server change). Logging out does not remove it:
 the login page is dark too, and it is still dark after logging in again.

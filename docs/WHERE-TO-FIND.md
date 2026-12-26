@@ -42,7 +42,7 @@ Website: https://aquatimbang.pages.dev
 - **My Pending Suggestions** card: press it to open My Suggested Prices
 
 **Fish Prices** (side menu) → **Price Trends** tab:
-- Large photo, latest official price, and the municipality / fish / date range choices in one panel
+- Large photo on the right (same in the Fair Price Calculator and Profit Helper), latest official price, and the municipality / fish / date range choices in one panel
 
 **Fair Price Calculator** (side menu, under TOOLS), three tabs:
 - **Fair Price Calculator**: weight × latest official price, and your saved calculations

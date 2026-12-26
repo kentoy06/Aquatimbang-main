@@ -2534,8 +2534,27 @@ html[data-text="xlarge"] .app :is(.modal, .modal.fish-info-modal, .modal.profile
 html[data-text="large"] .app .msg-layout,
 html[data-text="xlarge"] .app .msg-layout { height: calc((100dvh - 230px) / var(--zoom)); }
 
-/* High contrast: +25% contrast; darker grey text and lines. */
-html[data-contrast="high"]:has(.app) { filter: contrast(1.25); --muted: #3d5266; --line: #b9c7d4; }
+/* High contrast: darker text and colours, and clear dark borders.
+   NOTE: contrast alone made the borders disappear, because it turned every
+   light grey into white. The page is first darkened a little (brightness),
+   so white stays white but light greys become darker:
+     new value = (old x 0.857 - 0.5) x 1.4 + 0.5     (0 = black, 1 = white) */
+html[data-contrast="high"]:has(.app) { filter: brightness(0.857) contrast(1.4); --muted: #3d5266; --line: #7d93a8; }
+/* The boxes, fields, buttons and table lines get one strong border colour
+   in high contrast and in the dark theme. */
+html:is([data-contrast="high"], [data-theme="dark"]):has(.app, .login-page) :is(
+  .content input, .content select, .content textarea, .login-right input, .login-right select, .modal :is(input, select, textarea),
+  .secondary-btn, .topbar, .topbar select, .language-picker, .notif-bell, .input-with-unit, .locked-field,
+  .panel, .config-card, .stat-card, .quick-card, .my-fish-card, .activity, .history-list, .profile-field,
+  .profit-stats > div, .profit-costs, .profit-breakdown, .unsold-result, .price-guide dl > div, .fish-feature-price, .fish-feature-fields,
+  .fish-photo-frame, .fish-multi-button, .fish-multi-panel, .fish-multi-card, .page-tabs, .page-tabs button, .settings-sizes button,
+  .settings-row, .modal, .confirm-box, .check-list, .fish-picker-list, .fish-picker-search, .similar-names-table, .similar-names-row,
+  .factor-guide, .factor-guide-grid > div, .msg-layout, .msg-bubble, .search-box, .profit-empty, .bottom-nav, th, td
+) { border-color: #7d93a8; }
+html:is([data-contrast="high"], [data-theme="dark"]) .species-tools > input { border-style: solid; }
+/* These cards normally show their edge only with a soft shadow. */
+html:is([data-contrast="high"], [data-theme="dark"]) .app :is(.panel, .config-card, .stat-card, .quick-card) { border-width: 1px; border-style: solid; }
+html:is([data-contrast="high"], [data-theme="dark"]) .app .settings-sizes button.on { border-color: var(--orange); }
 
 /* Dark theme: the page colours are turned around (white becomes near
    black, dark text becomes light) with a colour filter on the whole page,
@@ -2543,7 +2562,7 @@ html[data-contrast="high"]:has(.app) { filter: contrast(1.25); --muted: #3d5266;
    Photos, the side menu, the welcome banner and the orange buttons are
    turned back, so they keep their real colours. Used on the dashboards and
    on the login / register pages; the landing page keeps its own dark look. */
-html[data-theme="dark"]:has(.app, .login-page) { filter: invert(0.9) hue-rotate(180deg) contrast(1.25); background: #fff; --muted: #3d5266; --line: #b9c7d4; }
+html[data-theme="dark"]:has(.app, .login-page) { filter: invert(0.9) hue-rotate(180deg) contrast(1.25); background: #fff; --muted: #3d5266; --line: #7d93a8; }
 html[data-theme="dark"]:has(.app, .login-page) body { background: #fff; }
 html[data-theme="dark"] :is(.app, .login-page) :is(img, video, canvas, .sidebar, .welcome-card, .primary-btn, .confirm-icon, .avatar, .page-tab-icon, .login-left, .big-result, .profit-headline),
 html[data-theme="dark"]:has(.app, .login-page) .confirm-icon,
@@ -2679,9 +2698,11 @@ html[data-theme="dark"]:has(.app, .login-page) [class*="backdrop"] { background:
 .municipality-select label { font-weight: 600; }
 .municipality-select select { min-width: 220px; max-width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
 
-/* Large photo on the left; name, latest price and choices on the right. */
-.panel.fish-feature { display: grid; grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr); gap: 26px; padding: 20px; margin-bottom: 18px; align-items: stretch; }
+/* Name, latest price and choices on the left; large photo on the right.
+   (Phones: photo on top.) */
+.panel.fish-feature { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 26px; padding: 20px; margin-bottom: 18px; align-items: stretch; }
 .fish-feature-photo .fish-photo-frame, .suggest-photo .fish-photo-frame { height: 100%; min-height: 250px; max-height: 330px; aspect-ratio: auto; }
+.fish-feature-photo { order: 2; }
 .fish-feature-main { display: flex; flex-direction: column; justify-content: center; gap: 18px; min-width: 0; }
 .fish-feature-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 14px; }
 .fish-feature-head h3 { margin: 0; font-size: 26px; line-height: 1.2; color: var(--navy-900); }
@@ -2699,6 +2720,7 @@ html[data-theme="dark"]:has(.app, .login-page) [class*="backdrop"] { background:
 .fish-feature-dates { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
 @media (max-width: 860px) {
   .panel.fish-feature { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 14px; }
+  .fish-feature-photo { order: 0; }
   .fish-feature-photo .fish-photo-frame, .suggest-photo .fish-photo-frame { min-height: 200px; max-height: 240px; }
 }
 

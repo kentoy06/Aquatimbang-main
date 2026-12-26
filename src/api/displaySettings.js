@@ -7,7 +7,7 @@
 //   theme     "light" | "dark"                dark background, light text
 //                                             (always with high contrast)
 //   textSize  "normal" | "large" | "xlarge"   everything 100% / 115% / 130%
-//   contrast  "normal" | "high"               darker text and lines (+25%)
+//   contrast  "normal" | "high"               darker text and clear dark borders
 //
 // How it works: the choices are written on the <html> element as data-theme /
 // data-text / data-contrast, and theme.css (section "Display settings")
