@@ -157,7 +157,7 @@ function useOutlook(speciesId, municipalityId, enabled) {
 }
 
 /**
- * Profit Helper: part of the Fair Price Calculator. The vendor enters what
+ * Profit Helper: a tab of the Fair Price Calculator. The vendor enters what
  * they paid at the fish port, and it suggests a selling price within the LGU
  * price, shows the expected profit, and gives a buying tip from the forecast.
  */
@@ -239,13 +239,12 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
   return (
     <div className="config-card profit-helper">
       <div className="config-header"><div className="config-icon orange">📈</div><div>
-        <h3>{t("Profit Helper")}</h3>
-        <p>{t("Enter what you paid at the fish port to see your profit and a fair selling price.")}</p>
+        <h3>{t("Your costs and profit")}</h3>
+        <p>{speciesName}{municipality ? ` · ${municipality}` : ""}</p>
       </div></div>
 
       <div className="profit-layout">
         <div className="profit-inputs">
-          <p className="profit-fish">{speciesName}{municipality ? ` · ${municipality}` : ""}</p>
           <div className="profit-fields">
             <div className="form-group"><label htmlFor="ph-kg">{t("Kilos bought")}</label>
               <div className="input-with-unit"><input id="ph-kg" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={boughtKg} onChange={(e) => setBoughtKg(e.target.value)} /><span>kg</span></div>

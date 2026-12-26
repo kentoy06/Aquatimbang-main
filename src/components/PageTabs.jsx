@@ -27,7 +27,8 @@ export const firstPage = (item) => (item.tabs ? item.tabs[0] : item.name);
 // A picture for each tab, so it is recognised before it is read.
 const TAB_ICONS = {
   "Current Fish Prices": "fish", "Price Trends": "trend", "Price Forecast": "forecast",
-  "Submit Suggested Price": "pencil", "My Suggested Prices": "list", "Community Average": "users",
+  "Submit Suggested Price": "pencil", "Fair Price Calculator": "calculator", "Profit Helper": "trend",
+  "My Suggested Prices": "list", "Community Average": "users",
   "Vendor Registrations": "check", "Vendor Management": "users",
   "Official Reference Prices": "tag", "Price Comparison": "scale",
   "Market Insights": "chart", "Price Anomalies": "alert", "External Factors": "cloud",
@@ -44,6 +45,8 @@ const TAB_HINTS = {
   "Price Trends": "How the price of a fish went up or down over the past days.",
   "Price Forecast": "What the price of a fish may be in the coming days.",
   "Submit Suggested Price": "Think the price is wrong? Enter your price and choose why.",
+  "Fair Price Calculator": "Weight × today's official price = the amount to charge.",
+  "Profit Helper": "Your costs for one batch, your profit, and a fair selling price.",
   "My Suggested Prices": "Your suggestions, and a \u201cUsed\u201d mark when your price was published.",
   "Community Average": "The average price other vendors suggested, without their names.",
   "Vendor Registrations": "New vendors waiting for your approval.",

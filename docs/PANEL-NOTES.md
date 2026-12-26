@@ -197,28 +197,31 @@ and `src/components/FishProfileModal.jsx`
 
 **File:** `src/api/rememberLogin.js`
 
-- Tick **Remember me for 7 days** when logging in, and the **username** is
-  filled in automatically on this device for the next 7 days
+- Tick the highlighted **Remember me for 7 days** box when logging in, and the
+  **username** is filled in on this device for the next 7 days
   (expiry = time of login + 7 × 24 hours). Untick it to forget it.
-- The **password is never saved by AquaTimbang**. Browser storage can be read
-  by scripts on the page, so a password kept there would be unsafe. The
-  browser's own password manager (which encrypts passwords) can still fill it
-  in, because the form uses `autocomplete="username"` / `"current-password"`.
+- **AquaTimbang never saves the password itself.** Browser storage can be read
+  by scripts on the page, so a password kept there would be unsafe. Instead,
+  the page asks the browser to show its own **"Save password?"** question. If
+  the user agrees, the browser fills in the password too (Chrome, Edge,
+  Android). Other browsers use their normal password saving. A password saved
+  in the browser stays until the user removes it there; the 7 days are for the
+  username.
 
 ### 5-2. Settings for older users (bottom of the side menu)
 
-**File:** `src/components/DisplaySettings.jsx`, styles in `src/theme.css`
-("Display settings")
+**Files:** `src/api/displaySettings.js` (saving), `src/components/DisplaySettings.jsx`
+(the window), styles in `src/theme.css` ("Display settings")
 
 | Setting | What it does |
 |---|---|
-| Dark theme | Dark background, light text (photos keep their real colours) |
+| Dark theme | Dark background, light text (photos keep their real colours). **High contrast is included.** |
 | Text size | Normal / Large / Extra large: the whole dashboard at 100% / 115% / 130% |
-| High contrast | Darker text and lines (+25% contrast) |
+| High contrast | Darker text and lines (+25% contrast), for the light theme |
 
-Saved on the device only (no server change). **Goal:** older vendors and
-staff can read prices and buttons more easily, so the system is usable by
-everyone at the market (inclusive market information).
+Saved on the device only (no server change). Logging out does not remove it:
+the login page is dark too, and it is still dark after logging in again.
+**Goal:** older vendors and staff can read prices and buttons more easily.
 
 ### 5-3. My Profile: completion circle and Save bar
 
@@ -245,6 +248,22 @@ be tens of thousands of records. Three fixes keep the page responsive
 - **Server:** each price's correction history is loaded in groups of 500
   records, because SQLite allows only about 32,000 values in one query
   ("too many SQL variables" stopped the price list from loading).
+
+### 5-5. Vendor pages arranged for older users
+
+**File:** `src/Vendor.jsx`
+
+- **Fair Price Calculator** holds three tabs: Fair Price Calculator, Submit
+  Suggested Price, and Profit Helper. The chosen fish stays the same between
+  them. The formulas did not change.
+- **Municipality list:** shows a municipality only when it is Active and has a
+  published price (or is the vendor's own). A new municipality appears by
+  itself after the Admin adds it and its first price is published.
+- **Price guide** (Submit Suggested Price): lowest, highest and average official
+  price of that fish in the last 30 days.
+  average = sum of the prices ÷ number of prices;
+  difference % = (your price − current price) ÷ current price × 100.
+  **Goal:** the vendor sees the evidence before suggesting (transparency).
 
 ## 5a. Fish Species Management keeps your page
 

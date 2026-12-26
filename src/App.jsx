@@ -25,7 +25,9 @@ const dashboardFallback = <div style={{ padding: 40, textAlign: "center", color:
 import { API_BASE_URL } from "./api/config.js";
 import { logout, SESSION_ENDED_EVENT, useIdleLogout, usePresenceHeartbeat } from "./api/session.js";
 import { ForgotPasswordForm, ResetPasswordPage } from "./components/PasswordReset.jsx";
-import { forgetLogin, readRememberedLogin, rememberLogin } from "./api/rememberLogin.js";
+import { forgetLogin, offerToSavePassword, readRememberedLogin, rememberLogin, savedPasswordFor } from "./api/rememberLogin.js";
+// NOTE: applies the saved dark theme / text size as soon as the site opens.
+import "./api/displaySettings.js";
 
 // Reset-password link from the email: ?reset_uid=...&reset_token=...
 function readResetLink() {
@@ -215,6 +217,16 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
   const [username, setUsername] = useState(() => remembered?.username || "");
   const [remember, setRemember] = useState(() => Boolean(remembered));
   const [password, setPassword] = useState("");
+  // NOTE: when the browser has the password saved for the remembered username,
+  // fill it in too (unless the user already started typing one).
+  useEffect(() => {
+    if (!remembered) return undefined;
+    let cancelled = false;
+    savedPasswordFor(remembered.username).then((saved) => {
+      if (saved && !cancelled) setPassword((typed) => typed || saved);
+    });
+    return () => { cancelled = true; };
+  }, [remembered]);
   const [showPassword, setShowPassword] = useState(false);
 
   // Error message displayed underneath the form.
@@ -288,9 +300,12 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
         return;
       }
 
-      // NOTE: "Remember me for 7 days": keep (or forget) the username only.
-      if (remember) rememberLogin(username.trim());
-      else forgetLogin();
+      // NOTE: "Remember me for 7 days": keep the username here and let the
+      // browser offer to save the password; unticked = forget the username.
+      if (remember) {
+        rememberLogin(username.trim());
+        if (!data.must_change_password) offerToSavePassword(username.trim(), password);
+      } else forgetLogin();
 
       // Save the token so other API requests can use it.
       localStorage.setItem("authToken", data.token);
@@ -481,6 +496,12 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                 </div>
               )}
 
+              {remembered && !notice && !error && (
+                <div className="remembered-note" role="status">
+                  {t("Welcome back! Your username is already filled in.")}
+                </div>
+              )}
+
               <form onSubmit={handleSubmit}>
 
                 {/* Username */}
@@ -548,12 +569,16 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
 
 
                 {/* Remember me + forgot password */}
-                <div className="forgot-link-row">
+                {/* NOTE: a highlighted box, so older users notice it. */}
+                <label className={`remember-me${remember ? " on" : ""}`}>
+                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                  <span>
+                    <strong>{t("Remember me for 7 days")}</strong>
+                    <small>{t("Fills in your login next time. Use only on your own phone or computer.")}</small>
+                  </span>
+                </label>
 
-                  <label className="remember-me">
-                    <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                    <span>{t("Remember me for 7 days")}</span>
-                  </label>
+                <div className="forgot-link-row">
 
                   <button
                     type="button"

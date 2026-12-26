@@ -585,12 +585,16 @@ useEffect(() => {
     // Published prices from the last 12 months (plus everything still in review).
     const stale = Date.now() - pricesLoaded.current.at > PRICES_FRESH_MS;
     if (stale || pricesLoaded.current.key !== reloadKey) {
-      pricesLoaded.current = { at: Date.now(), key: reloadKey };
+      // NOTE: this download is kept even when the admin opens another page
+      // before it finishes; only a newer download replaces it.
+      const mine = { at: Date.now(), key: reloadKey };
+      pricesLoaded.current = mine;
       fetchAll(withRecentWindow("/prices/"))
-        .then((rows) => { if (!cancelled) { setApiPriceRecords(rows); setPriceRecordsError(""); } })
+        .then((rows) => { if (pricesLoaded.current === mine) { setApiPriceRecords(rows); setPriceRecordsError(""); } })
         .catch((error) => {
+          if (pricesLoaded.current !== mine) return;
           pricesLoaded.current = { at: 0, key: -1 }; // try again on the next page switch
-          if (!cancelled) setPriceRecordsError(error.message);
+          setPriceRecordsError(error.message);
         });
     }
     fetchAll("/municipalities/")
@@ -2507,7 +2511,7 @@ const toggleStatus = async (s) => {
 
       {viewing && (
         <div className="modal-backdrop" onClick={() => setViewing(null)}>
-          <div className="modal profile-modal fish-form-modal" role="dialog" aria-modal="true" aria-labelledby="species-details-title" onClick={(e) => e.stopPropagation()}>
+          <div className="modal profile-modal fish-form-modal species-view" role="dialog" aria-modal="true" aria-labelledby="species-details-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3 id="species-details-title">Species Details</h3>
               <button className="modal-close" onClick={() => setViewing(null)} aria-label="Close">✕</button>
