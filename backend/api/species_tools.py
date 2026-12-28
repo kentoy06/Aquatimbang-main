@@ -350,7 +350,7 @@ NON_FISH_TAXA = {
         "placunidae", "cyrenidae", "corbiculidae", "donacidae", "tellinidae", "solenidae", "mactridae", "pteriidae",
         "haliotidae", "trochidae", "tegulidae", "turbinidae", "strombidae", "potamididae", "neritidae", "ampullariidae",
         "babyloniidae", "muricidae", "cypraeidae", "conidae", "volutidae", "tonnidae", "thiaridae", "achatinidae",
-        "bivalvia", "gastropoda", "mollusca", "polyplacophora", "chiton",
+        "bivalvia", "gastropoda", "mollusca", "polyplacophora", "chiton", "laevistrombus",
     },
     "sea urchin, sea cucumber or jellyfish": {
         "tripneustes", "diadema", "echinometra", "echinothrix", "salmacis", "holothuria", "stichopus", "bohadschia",
