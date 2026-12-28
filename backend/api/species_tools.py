@@ -124,14 +124,37 @@ def find_same_fish(name, fishes):
 
 
 def similar_pairs(fishes):
-    """Pairs of different fish whose names look like spellings of one name."""
-    pairs = []
+    """
+    Pairs of different fish whose names look like spellings of one name.
+
+    NOTE (speed): each name's spelling key is worked out once, and two cheap
+    upper bounds of the similarity (real_quick_ratio, quick_ratio) skip pairs
+    that cannot reach SIMILAR_RATIO before the full SequenceMatcher.ratio()
+    is computed. Same result as comparing every pair in full, but much
+    faster: with 170 fish there are about 14,000 pairs to check.
+    """
+    from difflib import SequenceMatcher
     fishes = list(fishes)
+    keys = [[spelling_key(n) for n in names_of(f)] for f in fishes]
+    pairs = []
+    matcher = SequenceMatcher(None)
     for i, a in enumerate(fishes):
-        for b in fishes[i + 1:]:
-            ratio = max(similarity(x, y) for x in names_of(a) for y in names_of(b))
-            if spelling_key(a.name) == spelling_key(b.name) or ratio >= SIMILAR_RATIO:
-                pairs.append((a, b, round(ratio, 2)))
+        for j in range(i + 1, len(fishes)):
+            b = fishes[j]
+            if keys[i][0] == keys[j][0]:
+                # Same name after the spelling rules: similarity is 1.0.
+                pairs.append((a, b, 1.0))
+                continue
+            best = 0.0
+            for y in keys[j]:
+                matcher.set_seq2(y)  # same order as similarity(x, y): a = x, b = y
+                for x in keys[i]:
+                    matcher.set_seq1(x)
+                    if matcher.real_quick_ratio() < SIMILAR_RATIO or matcher.quick_ratio() < SIMILAR_RATIO:
+                        continue
+                    best = max(best, matcher.ratio())
+            if best >= SIMILAR_RATIO:
+                pairs.append((a, b, round(best, 2)))
     return sorted(pairs, key=lambda p: -p[2])
 
 

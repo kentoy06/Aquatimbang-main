@@ -362,6 +362,63 @@ not split or mixed → fair pricing and better market information.
 
 ---
 
+## 5c. Speed of the Fish Species page (server)
+
+**What the server log showed (PythonAnywhere, 28 Dec 2026):** the free plan
+runs the backend as **one process with one worker**, so it answers one
+request at a time and the others wait in line. The fish list itself takes
+about 0.1 s, but it waited behind the "Duplicate names" check, which took
+3–16 s, and behind pandas loading after each Reload (12 s start-up).
+
+**Fixes:**
+- **Duplicate names is faster** (`similar_pairs()` in `species_tools.py`):
+  each spelling is worked out once, and pairs that cannot reach 86% are
+  skipped with two quick upper bounds before the full comparison. The result
+  is the same, about 7× faster.
+- **Saved results** (`_catalog_cached()` in `views.py`): the "Not fish" and
+  "Duplicate names" results are kept in memory and reused until a fish or a
+  price changes. The fingerprint is: number of fish + last fish change +
+  number of prices + last price change.
+- **The checks wait for the fish list** (`NonFishItems.jsx`,
+  `SimilarFishNames.jsx`), so they no longer get ahead of it in line, and they
+  load once instead of twice.
+- **Faster restarts:** the forecasting libraries (pandas, numpy, statsmodels)
+  load only when a forecast or a price explanation is opened, not at start-up.
+
+**Goal:** officers get the market information faster on a free server.
+
+---
+
+## 5d. Fish photo thumbnails
+
+**Files:** `backend/api/thumbnails.py`, the `photo` view in `backend/api/views.py`
+(`?size=thumb`), `src/components/FishPhoto.jsx` (`FishThumb`), command
+`make_fish_thumbnails`.
+
+Tables, pickers and the public price board show a fish photo at only
+28–64 pixels, but the full photos are often 300–500 KB PNG screenshots. The
+server has a single worker, so every full photo it sends makes other requests
+wait. A **thumbnail** is the same picture made small:
+
+- longest side **128 px** (sharp at 64 px on HD screens, 2 × 64);
+- **WebP**, quality 80 (JPEG if WebP isn't available);
+- the whole fish stays visible (shrunk to fit, not cropped).
+
+Result with 6 real photos from the server: **2,201 KB → 25 KB**, about 90×
+smaller. The original photo is never changed, and the fish profile still
+shows it in full.
+
+A thumbnail is made the first time it is asked for and saved in
+`species/thumbs/`, so it is made only once. Its file name includes a
+fingerprint of the photo (file name + size), so a new photo gets a new
+thumbnail and the old one is deleted. If a photo can't be read, the full
+photo is sent instead.
+
+**Goal:** the price board and the officers' pages load faster, even on
+slow mobile data → better market information.
+
+---
+
 ## 6. What already runs on its own (automation)
 
 | Task | How it is automated | File |
