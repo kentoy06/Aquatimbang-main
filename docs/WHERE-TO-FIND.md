@@ -79,6 +79,9 @@ Website: https://aquatimbang.pages.dev
 - **Duplicate names** card (top) → **Review**: pop-up with two tabs,
   **Suggested pairs** and **Merge any two fish** (pick the fish to merge away
   and the fish to keep)
+- **Add / Edit Fish Species**: a possible duplicate no longer stops the save;
+  a note at the bottom of the screen (shown above the pop-up) says which fish
+  and which name matched
 
 **External Factors** (side menu, under PRICES & ANALYTICS):
 - "⟳ Update now" button (top right)

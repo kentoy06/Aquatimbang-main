@@ -2744,10 +2744,10 @@ class FishNameVariantTests(StallSampleTests):
         self.assertEqual(PriceRecord.objects.filter(fish_species=anduhaw).count(), 1)
         self.assertEqual(FishSpecies.objects.filter(name__in=["Bolinao", "Bolinaw"]).count(), 1)  # one fish, not two
         self.assertIn("Andohaw", FishSpecies.objects.get(pk=anduhaw.pk).aliases)  # remembered
-        # Adding the variant by hand is refused with a clear message.
+        # Adding the variant by hand is saved, with a warning that names the matching name.
         response = self.client.post("/api/fish-species/", {"name": "andohaw"}, format="json")
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("another spelling of Anduhaw", str(response.data))
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIn('"Andohaw" is also saved as another name of Anduhaw', response.data["duplicate_warning"])
 
     def test_similar_names_and_merge_keeps_the_spelling(self):
         keep = FishSpecies.objects.create(name="Timbongan")
@@ -3559,3 +3559,33 @@ class FishThumbnailTests(TestCase):
         out = StringIO()
         call_command("make_fish_thumbnails", stdout=out)
         self.assertIn("1 thumbnail ready", out.getvalue())
+
+
+class PossibleDuplicateTests(StallSampleTests):
+    """NOTE: possible duplicates warn but never block, and scientific names decide."""
+
+    def test_alias_of_another_fish_is_named_and_saved(self):
+        FishSpecies.objects.create(name="Hinok", aliases=["Timbongan"])
+        response = self.client.post("/api/fish-species/", {"name": "Timbungan"}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIn('Hinok (other name "Timbongan")', response.data["duplicate_warning"])
+
+    def test_different_genus_is_not_a_duplicate(self):
+        from api.species_tools import possible_duplicate, similar_pairs
+        a = FishSpecies.objects.create(name="Bariles", scientific_name="Thunnus albacares")
+        b = FishSpecies.objects.create(name="Barilis", scientific_name="Katsuwonus pelamis")
+        self.assertIsNone(possible_duplicate("Barilis", "Katsuwonus pelamis", [a]))
+        self.assertEqual(similar_pairs([a, b]), [])
+        response = self.client.patch(f"/api/fish-species/{b.pk}/", {"name": "Barilis"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("duplicate_warning", response.data)
+
+    def test_same_scientific_name_is_a_hint(self):
+        FishSpecies.objects.create(name="Danggit", scientific_name="Siganus canaliculatus")
+        response = self.client.post("/api/fish-species/", {"name": "Samaral", "scientific_name": "Siganus canaliculatus"}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertIn("same scientific name", response.data["duplicate_warning"])
+
+    def test_exact_same_name_is_still_refused(self):
+        FishSpecies.objects.create(name="Bangus")
+        self.assertEqual(self.client.post("/api/fish-species/", {"name": "bangus"}, format="json").status_code, 400)

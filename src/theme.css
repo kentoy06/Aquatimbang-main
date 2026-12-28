@@ -319,8 +319,15 @@ table th {
 
 .toast {
   background: var(--navy-900);
-  border-radius: 999px;
+  border-radius: 18px;
   box-shadow: 0 12px 28px rgba(3, 11, 20, 0.35);
+  /* NOTE: above every pop-up (Edit Fish box 99999, confirm 100001), so a
+     message about the open pop-up can always be read. Long messages wrap. */
+  z-index: 100002;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 32px));
+  text-align: center;
+  line-height: 1.45;
 }
 
 .modal {
@@ -1128,6 +1135,8 @@ table th {
     right: 12px;
     transform: none;
     text-align: center;
+    width: auto;
+    max-width: none;
   }
 }
 
