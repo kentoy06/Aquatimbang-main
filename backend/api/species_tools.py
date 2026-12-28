@@ -369,6 +369,8 @@ NON_FISH_TAXA = {
         "cerithidea", "telescopium", "terebralia", "nerita", "neritina", "pomacea", "pila", "babylonia", "chicoreus",
         "murex", "cypraea", "monetaria", "mauritia", "conus", "melo", "cymbiola", "tonna", "charonia", "cassis",
         "bufonaria", "littoraria", "planaxis", "vittina", "thiara", "melanoides", "tarebia", "achatina", "lissachatina",
+        # sea hares (soft sea snails); "lukot" is the egg strand of Dolabella
+        "dolabella", "aplysia", "aplysiidae",
         "mytilidae", "ostreidae", "arcidae", "veneridae", "tridacnidae", "cardiidae", "pectinidae", "pinnidae",
         "placunidae", "cyrenidae", "corbiculidae", "donacidae", "tellinidae", "solenidae", "mactridae", "pteriidae",
         "haliotidae", "trochidae", "tegulidae", "turbinidae", "strombidae", "potamididae", "neritidae", "ampullariidae",
@@ -384,7 +386,7 @@ NON_FISH_TAXA = {
     "seaweed": {
         "eucheuma", "kappaphycus", "caulerpa", "gracilaria", "gracilariopsis", "halymenia", "sargassum", "ulva",
         "enteromorpha", "codium", "porphyra", "pyropia", "betaphycus", "gelidiella", "gelidium", "hypnea", "acanthophora",
-        "laurencia", "padina", "turbinaria", "spirulina", "arthrospira", "dolabella",
+        "laurencia", "padina", "turbinaria", "spirulina", "arthrospira",
         "rhodophyta", "chlorophyta", "phaeophyceae", "ochrophyta", "caulerpaceae", "solieriaceae", "gracilariaceae",
     },
     "not seafood": {
