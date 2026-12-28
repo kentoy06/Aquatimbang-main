@@ -361,7 +361,7 @@ NON_FISH_TAXA = {
     "seaweed": {
         "eucheuma", "kappaphycus", "caulerpa", "gracilaria", "gracilariopsis", "halymenia", "sargassum", "ulva",
         "enteromorpha", "codium", "porphyra", "pyropia", "betaphycus", "gelidiella", "gelidium", "hypnea", "acanthophora",
-        "laurencia", "padina", "turbinaria", "spirulina", "arthrospira",
+        "laurencia", "padina", "turbinaria", "spirulina", "arthrospira", "dolabella",
         "rhodophyta", "chlorophyta", "phaeophyceae", "ochrophyta", "caulerpaceae", "solieriaceae", "gracilariaceae",
     },
     "not seafood": {
