@@ -123,6 +123,104 @@ def find_same_fish(name, fishes):
     return None, None
 
 
+def genus_of(scientific_name):
+    """
+    NOTE: the genus is the first word of a scientific name ("Siganus" in
+    "Siganus guttatus"). Returns "" when the name is blank or only says "sp.".
+    """
+    words = re.findall(r"[a-z]+", (scientific_name or "").lower())
+    return words[0] if words and words[0] not in ("sp", "spp", "unknown") else ""
+
+
+def species_of(scientific_name):
+    """NOTE: "genus species" in lower case ("siganus guttatus"), or "" if the species is not given."""
+    words = re.findall(r"[a-z]+", (scientific_name or "").lower())
+    if len(words) < 2 or words[1] in ("sp", "spp") or not genus_of(scientific_name):
+        return ""
+    return f"{words[0]} {words[1]}"
+
+
+def different_genus(a_scientific, b_scientific):
+    """
+    NOTE: True when both fish have a scientific name and the genus differs.
+    Two fish of different genera are different fish, however alike their
+    local names look ("Bariles" Thunnus and "Barilis" another genus).
+    """
+    a, b = genus_of(a_scientific), genus_of(b_scientific)
+    return bool(a and b and a != b)
+
+
+def possible_duplicate(name, scientific_name, fishes):
+    """
+    NOTE (duplicate check when a fish is added or edited). Looks for another
+    fish in the list that may be the same fish, and says WHY, so the officer
+    can decide. It never stops the save (except an exactly equal name, which
+    is checked separately).
+
+    Evidence, in order:
+      1. "alias"      the name is saved as another name of a fish
+                      (for example after an earlier merge).
+      2. "spelling"   the same name after the Cebuano/Filipino spelling rules
+                      (o = u, e = i, ao = aw, double letters once).
+      3. "similar"    look-alike spelling: SequenceMatcher ratio of the
+                      spelling keys >= SIMILAR_RATIO (0.86) and the name is at
+                      least 5 letters long.
+      4. "scientific" the same scientific name (genus + species) under
+                      another local name. One fish can have several local
+                      names, so this is only a hint to merge.
+    Spelling and look-alike matches are ignored when both fish have a
+    scientific name of a DIFFERENT genus: those are different fish.
+
+    Returns {"fish", "how", "matched"} or None. `matched` is the name of the
+    other fish (its common name or one of its other names) that matched.
+    """
+    key = name_key(name)
+    if not key:
+        return None
+    for fish in fishes:
+        for other in (fish.aliases or []):
+            if name_key(other) == key:
+                return {"fish": fish, "how": "alias", "matched": other}
+    folded = spelling_key(name)
+    for fish in sorted(fishes, key=lambda f: (f.pk is None, f.pk or 0)):
+        if different_genus(scientific_name, fish.scientific_name):
+            continue
+        for other in names_of(fish):
+            if spelling_key(other) == folded:
+                return {"fish": fish, "how": "spelling", "matched": other}
+    if len(key) >= 5:
+        best = None
+        for fish in fishes:
+            if different_genus(scientific_name, fish.scientific_name):
+                continue
+            for other in names_of(fish):
+                ratio = similarity(name, other)
+                if ratio >= SIMILAR_RATIO and (best is None or ratio > best[0]):
+                    best = (ratio, fish, other)
+        if best:
+            return {"fish": best[1], "how": "similar", "matched": best[2]}
+    species = species_of(scientific_name)
+    if species:
+        for fish in fishes:
+            if species_of(fish.scientific_name) == species:
+                return {"fish": fish, "how": "scientific", "matched": fish.scientific_name}
+    return None
+
+
+def duplicate_message(name, found):
+    """NOTE: the plain-language warning shown after saving, for possible_duplicate()'s result."""
+    fish, matched = found["fish"].name, found["matched"]
+    if found["how"] == "alias":
+        return (f'Saved. Note: "{matched}" is also saved as another name of {fish}. If they are different fish, '
+                f'edit {fish} and remove "{matched}" from its other names. If they are the same fish, merge them.')
+    if found["how"] == "scientific":
+        return (f"Saved. Note: {fish} has the same scientific name ({matched}). It may be another local name of "
+                f"the same fish; if so, merge them.")
+    via = fish if matched == fish else f'{fish} (other name "{matched}")'
+    return (f'Saved. Note: "{name}" looks like another spelling of {via}. If they are the same fish, merge them; '
+            f"adding scientific names also helps tell different fish apart.")
+
+
 def similar_pairs(fishes):
     """
     Pairs of different fish whose names look like spellings of one name.
@@ -141,6 +239,9 @@ def similar_pairs(fishes):
     for i, a in enumerate(fishes):
         for j in range(i + 1, len(fishes)):
             b = fishes[j]
+            # NOTE: different genus in the scientific names = different fish, never a duplicate pair.
+            if different_genus(a.scientific_name, b.scientific_name):
+                continue
             if keys[i][0] == keys[j][0]:
                 # Same name after the spelling rules: similarity is 1.0.
                 pairs.append((a, b, 1.0))

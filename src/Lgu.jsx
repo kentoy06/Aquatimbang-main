@@ -396,9 +396,12 @@ useEffect(() => {
   }, [activePage]);
 
 
+  // NOTE: long messages stay longer: about 60 ms per letter, from 2.6 s up to 9 s.
+  const toastTimer = useRef(null);
   const notify = (message) => {
     setToast(message);
-    setTimeout(() => setToast(""), 2600);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), Math.min(9000, Math.max(2600, String(message).length * 60)));
   };
 
   const { announcements } = useAnnouncements(0, { live: true });
@@ -1075,7 +1078,9 @@ function LGUFishSpeciesManagement({ notify }) {
       await loadSpecies(true);
       setShowForm(false);
       setEditing(null);
-      notify(editing ? "Fish species updated successfully." : "Fish species added successfully.");
+      // NOTE: a possible duplicate no longer blocks the save; the server sends a
+      // warning ("duplicate_warning") that says which fish and which name matched.
+      notify(saved?.duplicate_warning || (editing ? "Fish species updated successfully." : "Fish species added successfully."));
     } catch (err) {
       notify(err.message);
     } finally {

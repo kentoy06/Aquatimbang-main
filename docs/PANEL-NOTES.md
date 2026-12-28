@@ -360,6 +360,26 @@ Before, only the exact words in the name were checked, which is why only one ite
 **Goal:** only fish, each under one name, so price records and forecasts are
 not split or mixed → fair pricing and better market information.
 
+**Adding or editing a fish with a possible duplicate** (`possible_duplicate()`
+in `species_tools.py`): the fish is **saved anyway**, and a note says which
+fish and which name matched, so the officer decides. Only an exactly equal
+name ("bangus" when "Bangus" exists) is refused. The evidence, in order:
+
+1. **Other name**: the name is saved as another name of a fish (for example
+   after an earlier merge). Example: "Timbungan" matched Hinok because Hinok
+   had "Timbongan" among its other names; the note now says so.
+2. **Same spelling** after the Cebuano/Filipino rules (o = u, e = i,
+   ao = aw, double letters once): "Andohaw" = "Anduhaw".
+3. **Look-alike**: SequenceMatcher ratio of the spelling keys ≥ 0.86
+   (names of 5+ letters).
+4. **Same scientific name** (genus + species) under another local name: one
+   fish can have several local names, so this is only a hint to merge.
+
+**Scientific names decide**: when both fish have a scientific name and the
+**genus** (first word) differs, they are different fish. They are not
+warned about and not listed in "Duplicate names", however alike the local
+names look. So adding scientific names makes the check more accurate.
+
 ---
 
 ## 5c. Speed of the Fish Species page (server)
