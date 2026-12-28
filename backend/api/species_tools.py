@@ -312,18 +312,121 @@ def merge_species(source, target, PriceRecord, VendorPriceSuggestion, WeightEntr
     return {"prices_moved": moved, "duplicate_prices_removed": len(duplicates), "suggestions_moved": suggestions}
 
 
+def scientific_match(a_scientific, b_scientific):
+    """
+    NOTE: compares two scientific names (genus + species). Returns
+    (level, text):
+      "same"      the same genus and species ("Caranx ignobilis" twice);
+      "close"     nearly the same, a spelling slip: at most 2 letters differ
+                  in the species word (typo_distance), or 1 in the genus;
+      "genus"     the same genus, but one name gives only the genus
+                  ("Caranx spp." and "Caranx ignobilis");
+      "different" a different species or genus: probably different fish;
+      None        one or both fish have no scientific name.
+    """
+    ga, gb = genus_of(a_scientific), genus_of(b_scientific)
+    if not ga or not gb:
+        return None, ""
+    sa, sb = species_of(a_scientific).split(" ")[1:] or [""], species_of(b_scientific).split(" ")[1:] or [""]
+    sa, sb = sa[0], sb[0]
+    shown = f"{a_scientific.strip()} and {b_scientific.strip()}"
+    if ga != gb:
+        if sa and sa == sb and typo_distance(ga, gb, 1) <= 1:
+            return "close", f"{shown} differ by one letter"
+        return "different", f"{shown} are different genera"
+    if sa and sb:
+        if sa == sb:
+            return "same", f"both are {ga.capitalize()} {sa}"
+        if min(len(sa), len(sb)) >= 5 and typo_distance(sa, sb, 2) <= 2:
+            return "close", f"{shown} differ by a letter or two"
+        return "different", f"{shown} are different species"
+    return "genus", f"both are genus {ga.capitalize()}, but the species is not given for both"
+
+
+def common_match(a, b):
+    """
+    NOTE: compares the common (local) names of two fish, including their
+    saved other names. Returns (level, text, ratio):
+      "same"      the same name, or the same name spelled another way
+                  (o/u, e/i, ao/aw, double letters), maybe through an other
+                  name saved on one fish;
+      "close"     look-alike: SequenceMatcher ratio >= SIMILAR_RATIO (0.86);
+      "different" the names do not look alike (one fish can still have
+                  several local names).
+    """
+    best = (0.0, a.name, b.name)
+    for x in names_of(a):
+        for y in names_of(b):
+            if spelling_key(x) == spelling_key(y):
+                if x == a.name and y == b.name:
+                    text = f'"{a.name}" and "{b.name}" are the same name spelled differently'
+                elif y != b.name:
+                    text = f'{b.name} has the other name "{y}", the same as {a.name if x == a.name else f"{a.name} ({x})"}'
+                else:
+                    text = f'{a.name} has the other name "{x}", the same as {b.name}'
+                return "same", text, 1.0
+            ratio = similarity(x, y)
+            if ratio > best[0]:
+                best = (ratio, x, y)
+    ratio, x, y = best
+    if ratio >= SIMILAR_RATIO:
+        return "close", f'"{x}" and "{y}" are {round(ratio * 100)}% alike', ratio
+    return "different", "the names are different (one fish can have several local names)", ratio
+
+
+def scientific_pairs(fishes):
+    """
+    NOTE: pairs of fish whose scientific names are the same or nearly the
+    same (scientific_match "same" or "close"), whatever their common names.
+    """
+    fishes = [f for f in fishes if species_of(f.scientific_name)]
+    pairs = []
+    for i, a in enumerate(fishes):
+        for b in fishes[i + 1:]:
+            level, _ = scientific_match(a.scientific_name, b.scientific_name)
+            if level in ("same", "close"):
+                pairs.append((a, b, round(common_match(a, b)[2], 2)))
+    return pairs
+
+
+def all_duplicate_pairs(fishes):
+    """NOTE: look-alike common names (similar_pairs) plus same/close scientific names, each pair once."""
+    fishes = list(fishes)
+    pairs = similar_pairs(fishes)
+    seen = {frozenset((a.pk, b.pk)) for a, b, _ in pairs}
+    for a, b, ratio in scientific_pairs(fishes):
+        if frozenset((a.pk, b.pk)) not in seen:
+            pairs.append((a, b, ratio))
+    return pairs
+
+
+LEVEL_WORDS = {"same": "Very likely", "close": "Likely", "genus": "Possible", "different": "Different", None: "Not given"}
+
+
 def duplicate_evidence(pairs, PriceRecord):
     """
-    How likely each similar-name pair is the same fish, from the names and
-    the published prices:
-      - spelling: the names are the same after the Cebuano/Filipino spelling
-        rules (o = u, e = i, ao = aw, double letters once);
-      - prices: the same fish sells at a similar price, so the medians of the
-        two names should be close;
-      - same day: a price list never names one fish twice, so two names that
-        were both priced on the same day in the same market are most likely
-        different fish.
-    Returns [(a, b, ratio, info)], info = {confidence, score, reasons, ...}.
+    NOTE: how likely each pair is the same fish. Four kinds of evidence,
+    each shown as its own line:
+      - common name:     the same / close / different (common_match);
+      - scientific name: the same / close / same genus / different / not
+                         given (scientific_match);
+      - prices:          the same fish sells at a similar price, so the
+                         medians of the two should be close:
+                         closeness = 1 - |median A - median B| / larger median;
+      - same day:        a price list never names one fish twice, so two
+                         fish priced on the same day in the same market are
+                         most likely different fish (shown only when it
+                         happened).
+    Rating ("confidence"):
+      low    priced on 3+ same days, prices less than 50% alike, or a
+             different scientific name;
+      high   the same/close scientific name, or the same common name (or
+             92%+ alike), with prices at least 75% alike (or too few to
+             compare) and never on the same day;
+      medium anything else.
+    "Merge all very likely" only merges high pairs whose common names also
+    match (auto_merge), because one fish may have several local names.
+    Returns [(a, b, ratio, info)].
     """
     from statistics import median
     ids = {f.pk for a, b, _ in pairs for f in (a, b)}
@@ -335,36 +438,43 @@ def duplicate_evidence(pairs, PriceRecord):
         days.setdefault(fid, set()).add((day, market or 0, place))
     out = []
     for a, b, ratio in pairs:
-        same_spelling = any(spelling_key(x) == spelling_key(y) for x in names_of(a) for y in names_of(b))
+        name_level, name_text, name_ratio = common_match(a, b)
+        sci_level, sci_text = scientific_match(a.scientific_name, b.scientific_name)
+        if sci_level is None:
+            missing = [f.name for f in (a, b) if not genus_of(f.scientific_name)]
+            sci_text = f"not given for {' and '.join(missing)}"
         ma = median(prices[a.pk]) if prices.get(a.pk) else None
         mb = median(prices[b.pk]) if prices.get(b.pk) else None
         closeness = (1 - abs(ma - mb) / max(ma, mb)) if ma and mb else None
         overlap = len(days.get(a.pk, set()) & days.get(b.pk, set()))
-        reasons = []
-        if same_spelling:
-            reasons.append("Same name after the spelling rules (o = u, e = i, ao = aw)")
-        else:
-            reasons.append(f"Names are {round(ratio * 100)}% alike")
+        evidence = [
+            {"topic": "Common name", "level": LEVEL_WORDS[name_level], "tone": name_level, "text": name_text},
+            {"topic": "Scientific name", "level": LEVEL_WORDS[sci_level], "tone": sci_level or "none", "text": sci_text},
+        ]
         if closeness is not None:
-            reasons.append(f"Typical prices \u20b1{ma:,.2f} and \u20b1{mb:,.2f} ({round(closeness * 100)}% alike)")
+            evidence.append({"topic": "Prices", "level": f"{round(closeness * 100)}% alike", "tone": "info",
+                             "text": f"typical \u20b1{ma:,.2f} and \u20b1{mb:,.2f}"})
         else:
-            reasons.append("Not enough prices to compare")
+            evidence.append({"topic": "Prices", "level": "Not enough", "tone": "none", "text": "too few prices to compare"})
         if overlap:
-            reasons.append(f"Both were priced on {overlap} same day{'s' if overlap != 1 else ''} in the same market, so they may be different fish")
-        else:
-            reasons.append("Never priced on the same day in the same market")
-        name_ok = same_spelling or ratio >= 0.92
+            evidence.append({"topic": "Same day", "level": "Different", "tone": "different",
+                             "text": f"both priced on {overlap} same day{'s' if overlap != 1 else ''} in the same market"})
+        name_ok = name_level == "same" or name_ratio >= 0.92
+        sci_ok = sci_level in ("same", "close")
         price_ok = closeness is None or closeness >= 0.75
-        if overlap >= 3 or (closeness is not None and closeness < 0.5):
+        if overlap >= 3 or (closeness is not None and closeness < 0.5) or sci_level == "different":
             confidence = "low"
-        elif name_ok and price_ok and overlap == 0:
+        elif (sci_ok or name_ok) and price_ok and overlap == 0:
             confidence = "high"
         else:
             confidence = "medium"
-        score = {"high": 2, "medium": 1, "low": 0}[confidence] + ratio
+        score = {"high": 2, "medium": 1, "low": 0}[confidence] + max(ratio, 1.0 if sci_ok else 0)
         out.append((a, b, ratio, {
-            "confidence": confidence, "score": round(score, 3), "reasons": reasons,
-            "same_spelling": same_spelling, "price_closeness": round(closeness, 2) if closeness is not None else None,
+            "confidence": confidence, "score": round(score, 3), "evidence": evidence,
+            "reasons": [f"{e['topic']}: {e['level']} ({e['text']})" for e in evidence],
+            "same_spelling": name_level == "same", "same_scientific": sci_ok,
+            "auto_merge": confidence == "high" and name_level in ("same", "close"),
+            "price_closeness": round(closeness, 2) if closeness is not None else None,
             "same_days": overlap,
         }))
     return sorted(out, key=lambda row: -row[3]["score"])

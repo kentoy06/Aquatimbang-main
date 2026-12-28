@@ -1444,10 +1444,11 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
     def _likely_duplicates(self):
         """Similar-name pairs with their evidence; the fish with more prices is kept."""
         from django.db.models import Count
-        from .species_tools import duplicate_evidence, similar_pairs
+        from .species_tools import all_duplicate_pairs, duplicate_evidence
         fishes = list(FishSpecies.objects.annotate(price_total=Count("price_records")))
         out = []
-        for a, b, ratio, info in duplicate_evidence(similar_pairs(fishes), PriceRecord):
+        # NOTE: pairs come from look-alike common names AND same/close scientific names.
+        for a, b, ratio, info in duplicate_evidence(all_duplicate_pairs(fishes), PriceRecord):
             keep, other = (a, b) if (a.price_total, -a.pk) >= (b.price_total, -b.pk) else (b, a)
             out.append((keep, other, ratio, info))
         return out
@@ -1467,7 +1468,9 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
             return fish_id
         with transaction.atomic():
             for keep, other, ratio, info in self._likely_duplicates():
-                if info["confidence"] != "high":
+                # NOTE: only "Very likely" pairs whose common names also match;
+                # a same-scientific-name pair with different local names is left to a person.
+                if not info.get("auto_merge"):
                     continue
                 target_id, source_id = final(keep.pk), final(other.pk)
                 if target_id == source_id:
