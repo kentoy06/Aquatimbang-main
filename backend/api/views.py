@@ -1635,6 +1635,20 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         fish = self.get_object()
         if not fish.photo:
             raise Http404("No photo for this species.")
+        # NOTE (speed): ?size=thumb sends the small copy (about 128 px, a few
+        # KB) used by tables, pickers and the price board; see thumbnails.py.
+        # If it cannot be made, the full photo is sent instead.
+        if request.query_params.get("size") == "thumb":
+            from .thumbnails import get_thumbnail
+            try:
+                name, kind = get_thumbnail(fish)
+                response = FileResponse(fish.photo.storage.open(name, "rb"), content_type=kind)
+                # The address carries ?v=<last change>, so a new photo gets a new address.
+                response["Cache-Control"] = "public, max-age=604800"
+                return response
+            except Exception:  # unreadable photo: fall back to the full photo below
+                import logging
+                logging.getLogger(__name__).warning("Could not make a thumbnail for fish %s", fish.pk, exc_info=True)
         try:
             fish.photo.open("rb")
         except (FileNotFoundError, OSError):

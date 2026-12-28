@@ -389,6 +389,36 @@ about 0.1 s, but it waited behind the "Duplicate names" check, which took
 
 ---
 
+## 5d. Fish photo thumbnails
+
+**Files:** `backend/api/thumbnails.py`, the `photo` view in `backend/api/views.py`
+(`?size=thumb`), `src/components/FishPhoto.jsx` (`FishThumb`), command
+`make_fish_thumbnails`.
+
+Tables, pickers and the public price board show a fish photo at only
+28–64 pixels, but the full photos are often 300–500 KB PNG screenshots. The
+server has a single worker, so every full photo it sends makes other requests
+wait. A **thumbnail** is the same picture made small:
+
+- longest side **128 px** (sharp at 64 px on HD screens, 2 × 64);
+- **WebP**, quality 80 (JPEG if WebP isn't available);
+- the whole fish stays visible (shrunk to fit, not cropped).
+
+Result with 6 real photos from the server: **2,201 KB → 25 KB**, about 90×
+smaller. The original photo is never changed, and the fish profile still
+shows it in full.
+
+A thumbnail is made the first time it is asked for and saved in
+`species/thumbs/`, so it is made only once. Its file name includes a
+fingerprint of the photo (file name + size), so a new photo gets a new
+thumbnail and the old one is deleted. If a photo can't be read, the full
+photo is sent instead.
+
+**Goal:** the price board and the officers' pages load faster, even on
+slow mobile data → better market information.
+
+---
+
 ## 6. What already runs on its own (automation)
 
 | Task | How it is automated | File |

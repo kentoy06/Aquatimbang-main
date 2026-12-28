@@ -4,16 +4,19 @@ import { checkUpload, compressImage } from "../api/images.js";
 import "./FishPhoto.css";
 
 // Fish photos are public, so a plain <img> can load (and cache) them.
-const photoUrl = (fish) =>
+// NOTE (speed): thumb = true asks for the small copy (about 128 px, a few KB;
+// see backend/api/thumbnails.py) instead of the full photo (often 300-500 KB).
+const photoUrl = (fish, thumb = false) =>
   fish?.id && (fish.has_photo ?? fish.hasPhoto)
-    ? apiUrl(`/fish-species/${fish.id}/photo/?v=${encodeURIComponent(fish.updated_at || fish.photoVersion || "")}`)
+    ? apiUrl(`/fish-species/${fish.id}/photo/?v=${encodeURIComponent(fish.updated_at || fish.photoVersion || "")}${thumb ? "&size=thumb" : ""}`)
     : "";
 
 const initialsOf = (fish) => String(fish?.name || "?").slice(0, 2).toUpperCase();
 
 // Small square picture of a fish, or its initials when there is no photo.
 export function FishThumb({ fish, size = 40 }) {
-  const url = photoUrl(fish);
+  // NOTE: up to 64 px the 128 px thumbnail is sharp (2x for HD screens).
+  const url = photoUrl(fish, size <= 64);
   const [failed, setFailed] = useState("");
   const style = {
     width: size, height: size, flex: `0 0 ${size}px`, borderRadius: 10, overflow: "hidden",
