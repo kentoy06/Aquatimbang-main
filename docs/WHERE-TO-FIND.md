@@ -75,7 +75,8 @@ Website: https://aquatimbang.pages.dev
 - The columns stay in the same place on every page
 - **Not fish** card (top) → **Review**: pop-up listing items that are not fish,
   with why each was found, **It's a fish**, **Select an item that is not fish**
-  (search any fish) and **Remove selected**
+  (search any fish), **Deactivate selected** (prices kept) and **Remove selected**;
+  nothing is ticked until you tick it
 - **Duplicate names** card (top) → **Review**: pop-up with two tabs,
   **Suggested pairs** and **Merge any two fish** (pick the fish to merge away
   and the fish to keep)
