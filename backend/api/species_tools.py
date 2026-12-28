@@ -340,7 +340,7 @@ NON_FISH_TAXA = {
         "venerupis", "ruditapes", "katelysia", "gafrarium", "mercenaria", "periglypta", "tapes", "marcia", "tridacna",
         "hippopus", "placuna", "amusium", "ylistrum", "pecten", "mimachlamys", "chlamys", "pinna", "atrina",
         "polymesoda", "geloina", "batissa", "corbicula", "donax", "tellina", "solen", "siliqua", "fragum", "vasticardium",
-        "anomalocardia", "mactra", "spondylus",
+        "anomalocardia", "mactra", "spondylus", "codakia",
         # snails, abalone, conches, sea shells
         "haliotis", "trochus", "tectus", "rochia", "turbo", "lunella", "strombus", "conomurex", "canarium", "lambis",
         "cerithidea", "telescopium", "terebralia", "nerita", "neritina", "pomacea", "pila", "babylonia", "chicoreus",
