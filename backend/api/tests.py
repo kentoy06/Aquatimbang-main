@@ -3496,3 +3496,66 @@ class PriceListCorrectionsBatchTests(TestCase):
         counts = [len(row["corrections"]) for row in rows]
         self.assertEqual(counts, [1, 0, 0, 0, 1])
         self.assertEqual(rows[4]["corrections"][0]["new_price"], "160.00")
+
+
+class FishThumbnailTests(TestCase):
+    """NOTE: small copies of fish photos for tables and the price board (api/thumbnails.py)."""
+
+    def setUp(self):
+        import tempfile
+        from django.test import override_settings
+        media = override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+        media.enable()
+        self.addCleanup(media.disable)
+        self.fish = FishSpecies.objects.create(name="Bangus")
+
+    def _photo(self, size=(600, 800), mode="RGBA", name="big.png"):
+        from io import BytesIO
+        from PIL import Image
+        from django.core.files.base import ContentFile
+        buffer = BytesIO()
+        Image.new(mode, size, (14, 124, 134, 200) if mode == "RGBA" else (14, 124, 134)).save(buffer, format="PNG")
+        self.fish.photo.save(name, ContentFile(buffer.getvalue()), save=True)
+
+    def _get(self, size="thumb"):
+        from io import BytesIO
+        from PIL import Image
+        response = APIClient().get(f"/api/fish-species/{self.fish.pk}/photo/", {"size": size} if size else {})
+        body = b"".join(response.streaming_content)
+        return response, Image.open(BytesIO(body)), body
+
+    def test_thumbnail_is_small_and_keeps_the_shape(self):
+        self._photo()
+        response, image, body = self._get()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(image.size, (96, 128))  # 600 x 800 shrunk to fit 128 px, not cropped
+        self.assertLess(len(body), len(self.fish.photo.read()))
+        # The full photo is still sent without ?size=thumb.
+        self.assertEqual(self._get(size=None)[1].size, (600, 800))
+
+    def test_thumbnail_is_made_once_and_renewed_with_a_new_photo(self):
+        from api.thumbnails import get_thumbnail
+        self._photo()
+        first, _ = get_thumbnail(self.fish)
+        self.assertEqual(get_thumbnail(self.fish)[0], first)  # reused, not made again
+        self._photo(size=(300, 200), mode="RGB", name="new.png")
+        second, _ = get_thumbnail(self.fish)
+        self.assertNotEqual(second, first)
+        self.assertFalse(self.fish.photo.storage.exists(first))  # the old thumbnail is removed
+        self.assertEqual(self._get()[1].size, (128, 85))
+
+    def test_broken_photo_falls_back_to_the_full_file(self):
+        from django.core.files.base import ContentFile
+        self.fish.photo.save("broken.png", ContentFile(b"not a picture"), save=True)
+        response = APIClient().get(f"/api/fish-species/{self.fish.pk}/photo/", {"size": "thumb"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"not a picture")
+
+    def test_command_makes_every_thumbnail(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self._photo()
+        out = StringIO()
+        call_command("make_fish_thumbnails", stdout=out)
+        self.assertIn("1 thumbnail ready", out.getvalue())
