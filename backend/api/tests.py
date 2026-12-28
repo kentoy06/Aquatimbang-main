@@ -3589,3 +3589,37 @@ class PossibleDuplicateTests(StallSampleTests):
     def test_exact_same_name_is_still_refused(self):
         FishSpecies.objects.create(name="Bangus")
         self.assertEqual(self.client.post("/api/fish-species/", {"name": "bangus"}, format="json").status_code, 400)
+
+
+class DuplicateEvidenceTests(StallSampleTests):
+    """NOTE: Duplicate names shows common-name and scientific-name evidence separately."""
+
+    def _pairs(self):
+        return {frozenset((p["keep"]["name"], p["other"]["name"])): p
+                for p in self.client.get("/api/fish-species/similar-names/").data}
+
+    def test_same_scientific_name_is_found_even_with_different_names(self):
+        FishSpecies.objects.create(name="Mamsa", scientific_name="Caranx ignobilis")
+        FishSpecies.objects.create(name="Talakitok", scientific_name="Caranx ignobillis")  # spelling slip
+        pair = self._pairs()[frozenset(("Mamsa", "Talakitok"))]
+        sci = next(e for e in pair["evidence"] if e["topic"] == "Scientific name")
+        self.assertEqual((sci["level"], pair["confidence"]), ("Likely", "high"))
+        self.assertFalse(pair["auto_merge"])  # different local names: a person decides
+        self.assertEqual(self.client.post("/api/fish-species/merge-likely/", {}, format="json").data["merged"], [])
+
+    def test_other_name_is_explained_and_no_spelling_rule_text(self):
+        FishSpecies.objects.create(name="Bodboron")
+        FishSpecies.objects.create(name="Matambaka", aliases=["Budburon"])
+        pair = self._pairs()[frozenset(("Bodboron", "Matambaka"))]
+        common = pair["evidence"][0]
+        self.assertEqual(common["level"], "Very likely")
+        self.assertIn('Matambaka has the other name "Budburon"', common["text"])
+        text = str(pair["evidence"])
+        self.assertNotIn("spelling rules", text)
+        self.assertNotIn("Never priced", text)
+
+    def test_different_species_rates_low(self):
+        FishSpecies.objects.create(name="Mamsa", scientific_name="Caranx ignobilis")
+        FishSpecies.objects.create(name="Mamsah", scientific_name="Caranx sexfasciatus")
+        pair = self._pairs()[frozenset(("Mamsa", "Mamsah"))]
+        self.assertEqual(pair["confidence"], "low")

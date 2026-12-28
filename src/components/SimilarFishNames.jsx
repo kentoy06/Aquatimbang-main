@@ -10,10 +10,16 @@ import { CheckCard, CheckModal, FishPicker, toFish } from "./CatalogCheck.jsx";
  * twice under different spellings (e.g. "Anduhaw" and "Andohaw").
  *
  * NOTE: two tabs in the pop-up.
- *  - Suggested pairs: found by the system. Each pair is rated from the names
- *    and the published prices: the same fish has a similar price and is never
- *    priced twice on the same day in the same market. "Very likely" pairs can
- *    all be merged at once.
+ *  - Suggested pairs: found by the system from look-alike COMMON names and
+ *    the same or nearly the same SCIENTIFIC names. Each pair shows one line
+ *    per piece of evidence (backend: duplicate_evidence() in species_tools.py):
+ *      Common name     Very likely (same) / Likely (close) / Different
+ *      Scientific name Very likely (same) / Likely (spelling slip) /
+ *                      Possible (same genus) / Different / Not given
+ *      Prices          how alike the typical prices are
+ *      Same day        only when both were priced on the same day (a sign of
+ *                      different fish)
+ *    "Merge all very likely" merges only pairs whose common names match too.
  *  - Merge any two fish: for a duplicate the system did not suggest. The
  *    officer picks the fish to merge away and the fish to keep.
  * Merging moves every price of one fish to the other, and the old spelling is
@@ -196,9 +202,9 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
                 )}
               </div>
               <p className="similar-names-legend">
-                <span className="dup-badge high">Very likely</span> same spelling, similar prices, never priced on the same day ·{" "}
+                <span className="dup-badge high">Very likely</span> the same or nearly the same common or scientific name, and similar prices ·{" "}
                 <span className="dup-badge medium">Check</span> some signs match ·{" "}
-                <span className="dup-badge low">Probably different</span> priced side by side or very different prices
+                <span className="dup-badge low">Probably different</span> different species, priced side by side, or very different prices
               </p>
               {pairs.length === 0 ? (
                 <div className="check-empty"><Icon name="checkmark" size={18} />No duplicate names found. Not listed here? Use <b>Merge any two fish</b>.</div>
@@ -208,7 +214,7 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
                     <span role="columnheader">Name</span>
                     <span role="columnheader">Looks like</span>
                     <span role="columnheader">How sure?</span>
-                    <span role="columnheader">Keep which spelling?</span>
+                    <span role="columnheader">Keep which name?</span>
                   </div>
                   {rows.map((pair) => {
                     const id = `${pair.keep.id}-${pair.other.id}`;
@@ -218,7 +224,13 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
                         {nameCell(pair.other)}
                         <span role="cell" className="similar-names-why">
                           <span className={`dup-badge ${pair.confidence || "medium"}`}>{CONFIDENCE[pair.confidence] || "Check"}</span>
-                          {(pair.reasons || []).map((r) => <small key={r}>{r}</small>)}
+                          {(pair.evidence || []).length
+                            ? pair.evidence.map((e) => (
+                              <small key={e.topic} className="dup-evidence">
+                                <b>{e.topic}:</b> <span className={`dup-level ${e.tone}`}>{e.level}</span> {e.text}
+                              </small>
+                            ))
+                            : (pair.reasons || []).map((r) => <small key={r}>{r}</small>)}
                         </span>
                         <span role="cell" className="similar-names-actions">
                           <button type="button" className="check-mini" disabled={busy !== null} onClick={() => merge(pair, false)}>Keep {pair.keep.name}</button>

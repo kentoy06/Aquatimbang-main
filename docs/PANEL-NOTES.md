@@ -354,8 +354,27 @@ Before, only the exact words in the name were checked, which is why only one ite
   confirmation. The Audit Log keeps what was removed.
 
 **Duplicate names**, two tabs:
-- **Suggested pairs**: same as before (rated Very likely / Check / Probably
-  different from the spelling, the prices and the days priced).
+- **Suggested pairs**: found from look-alike **common names** and the same
+  or nearly the same **scientific names** (`duplicate_evidence()`,
+  `common_match()`, `scientific_match()` in `species_tools.py`). Each pair
+  shows one line per piece of evidence:
+  - **Common name**: Very likely (the same name, maybe spelled another way
+    or saved as another name of one fish, which is named) / Likely
+    (SequenceMatcher ratio ≥ 0.86) / Different.
+  - **Scientific name**: Very likely (same genus and species) / Likely
+    (a spelling slip: ≤ 2 letters differ in the species, or 1 in the genus) /
+    Possible (same genus, species not given) / Different (another species
+    or genus) / Not given.
+  - **Prices**: closeness = 1 − |median A − median B| ÷ larger median.
+  - **Same day**: shown only when both were priced on the same day in the
+    same market (a sign of two different fish).
+
+  Rating: **Probably different** if 3+ same days, prices < 50% alike, or a
+  different scientific name. **Very likely** if the same or close scientific
+  name, or the same common name (or ≥ 92% alike), with prices ≥ 75% alike
+  (or too few) and never on the same day. Otherwise **Check**.
+  **Merge all very likely** only merges pairs whose common names match too,
+  because one fish can have several local names.
 - **Merge any two fish** (new): for a duplicate the system did not suggest
   (e.g. a local name and its English name). Pick (1) the fish to merge away
   and (2) the fish to keep. The prices of (1) move to (2), and the name of (1)
