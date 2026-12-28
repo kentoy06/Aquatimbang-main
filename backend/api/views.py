@@ -1416,7 +1416,10 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         from django.db.models import Count, Max
         fish = FishSpecies.objects.aggregate(n=Count("id"), last=Max("updated_at"))
         prices = PriceRecord.objects.aggregate(n=Count("id"), last=Max("updated_at"))
-        key = f"catalog-check:{name}:{fish['n']}:{fish['last']}:{prices['n']}:{prices['last']}"
+        import hashlib
+        # Hashed so the key has no spaces or colons (some cache servers refuse those).
+        fingerprint = hashlib.sha1(f"{fish['n']}|{fish['last']}|{prices['n']}|{prices['last']}".encode()).hexdigest()
+        key = f"catalog-check-{name}-{fingerprint}"
         result = cache.get(key)
         if result is None:
             result = build()
