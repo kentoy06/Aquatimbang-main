@@ -362,6 +362,33 @@ not split or mixed → fair pricing and better market information.
 
 ---
 
+## 5c. Speed of the Fish Species page (server)
+
+**What the server log showed (PythonAnywhere, 28 Dec 2026):** the free plan
+runs the backend as **one process with one worker**, so it answers one
+request at a time and the others wait in line. The fish list itself takes
+about 0.1 s, but it waited behind the "Duplicate names" check, which took
+3–16 s, and behind pandas loading after each Reload (12 s start-up).
+
+**Fixes:**
+- **Duplicate names is faster** (`similar_pairs()` in `species_tools.py`):
+  each spelling is worked out once, and pairs that cannot reach 86% are
+  skipped with two quick upper bounds before the full comparison. The result
+  is the same, about 7× faster.
+- **Saved results** (`_catalog_cached()` in `views.py`): the "Not fish" and
+  "Duplicate names" results are kept in memory and reused until a fish or a
+  price changes. The fingerprint is: number of fish + last fish change +
+  number of prices + last price change.
+- **The checks wait for the fish list** (`NonFishItems.jsx`,
+  `SimilarFishNames.jsx`), so they no longer get ahead of it in line, and they
+  load once instead of twice.
+- **Faster restarts:** the forecasting libraries (pandas, numpy, statsmodels)
+  load only when a forecast or a price explanation is opened, not at start-up.
+
+**Goal:** officers get the market information faster on a free server.
+
+---
+
 ## 6. What already runs on its own (automation)
 
 | Task | How it is automated | File |

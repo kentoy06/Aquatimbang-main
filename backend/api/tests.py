@@ -3234,6 +3234,17 @@ class HistoryNotificationNonFishTests(StallSampleTests):
         self.assertEqual(non_fish_reason("Pusit", "")["kind"], "squid or octopus")
         self.assertIsNone(non_fish_reason("Atan", "Unknownus sample"))
 
+    def test_saved_check_results_update_when_fish_change(self):
+        """NOTE: results are saved for speed, but a new fish shows at once."""
+        FishSpecies.objects.create(name="Pusit")
+        self.assertEqual([r["name"] for r in self.client.get("/api/fish-species/non-fish/").data], ["Pusit"])
+        FishSpecies.objects.create(name="Hipon")
+        self.assertEqual([r["name"] for r in self.client.get("/api/fish-species/non-fish/").data], ["Hipon", "Pusit"])
+        FishSpecies.objects.create(name="Andohaw")
+        FishSpecies.objects.create(name="Anduhaw")
+        names = {(p["keep"]["name"], p["other"]["name"]) for p in self.client.get("/api/fish-species/similar-names/").data}
+        self.assertTrue({("Andohaw", "Anduhaw"), ("Anduhaw", "Andohaw")} & names)
+
     def test_its_a_fish_hides_an_item_from_the_check(self):
         item = FishSpecies.objects.create(name="Aninikad")
         done = self.client.post(f"/api/fish-species/{item.pk}/confirm-fish/", {"fish": True}, format="json")

@@ -56,7 +56,10 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
       .then((rows) => setPairs(Array.isArray(rows) ? rows : []))
       .catch(() => {});
   };
-  useEffect(load, [refreshKey]);
+  // NOTE (speed): wait until the fish list has arrived (refreshKey = number
+  // of fish, 0 while loading). The server has one worker, so asking at the
+  // same time as the fish list made the list wait behind this check.
+  useEffect(() => { if (refreshKey) load(); }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Price counts of the fish picked by hand (shown before merging).
   const countOf = (s) => {
