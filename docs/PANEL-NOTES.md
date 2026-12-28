@@ -345,6 +345,11 @@ Before, only the exact words in the name were checked, which is why only one ite
   for good (`confirmed_fish = true`; the check won't list it again).
 - **Select an item that is not fish**: search the whole fish list and add
   any item by hand, even one the check did not find.
+- **Nothing is ticked at first**: the officer ticks each item to act on
+  (or **Select all**). Items added by hand are ticked.
+- **Deactivate selected**: hides the items from vendors and the public price
+  board, but **keeps them and their prices** (`is_active = false`). They can
+  be activated again in the fish table. Use it when unsure.
 - **Remove selected**: removes the items and their prices after a
   confirmation. The Audit Log keeps what was removed.
 
