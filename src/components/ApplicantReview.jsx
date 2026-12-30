@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import Icon from "./Icon.jsx";
 import { useProtectedImage } from "../api/images.js";
 import "./ApplicantReview.css";
 import { FishThumb } from "./FishPhoto.jsx";
@@ -158,9 +159,14 @@ export function ApprovalGuidelines({ roles = ["Fish Vendor", "LGU Officer"] }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="panel guidelines-panel">
+      {/* NOTE: same look as the Fish Species check cards: icon tile, title, short text, and a Show/Hide pill. */}
       <button type="button" className="guidelines-toggle" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span>📋 Approval guidelines: what to check before approving</span>
-        <span>{open ? "Hide ▲" : "Show ▼"}</span>
+        <span className="check-tile guidelines-tile" aria-hidden="true"><Icon name="clipboard" size={20} /></span>
+        <span className="guidelines-title">
+          <b>Approval guidelines</b>
+          <small>What to check before approving an account</small>
+        </span>
+        <span className={`guidelines-pill${open ? " open" : ""}`}>{open ? "Hide" : "Show"}<Icon name="chevron" size={15} /></span>
       </button>
       {open && (
         <div className="guidelines-body">
