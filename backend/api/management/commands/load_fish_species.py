@@ -65,9 +65,15 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         existing = {fish.name.strip().lower(): fish for fish in FishSpecies.objects.all()}
+        # NOTE: a name already merged into another fish ("Dilis" saved as another
+        # name of "Bolinao") is not added again as a second fish.
+        merged = {simple(alias): fish.name for fish in existing.values() for alias in (fish.aliases or [])}
         added, filled, skipped = [], [], []
         for name, scientific, description in STARTER_SPECIES:
             fish = existing.get(name.lower())
+            if fish is None and simple(name) in merged:
+                skipped.append(f"{name} (another name of {merged[simple(name)]})")
+                continue
             if fish is None:
                 FishSpecies.objects.create(name=name, scientific_name=scientific, description=description)
                 added.append(name)

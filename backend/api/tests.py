@@ -3685,7 +3685,7 @@ class DuplicateEvidenceTests(StallSampleTests):
         FishSpecies.objects.create(name="Talakitok", scientific_name="Caranx ignobillis")  # spelling slip
         pair = self._pairs()[frozenset(("Mamsa", "Talakitok"))]
         sci = next(e for e in pair["evidence"] if e["topic"] == "Scientific name")
-        self.assertEqual((sci["level"], pair["confidence"]), ("Likely", "high"))
+        self.assertEqual((sci["level"], pair["confidence"]), ("Nearly the same", "medium"))
         self.assertFalse(pair["auto_merge"])  # different local names: a person decides
         self.assertEqual(self.client.post("/api/fish-species/merge-likely/", {}, format="json").data["merged"], [])
 
@@ -3694,8 +3694,10 @@ class DuplicateEvidenceTests(StallSampleTests):
         FishSpecies.objects.create(name="Matambaka", aliases=["Budburon"])
         pair = self._pairs()[frozenset(("Bodboron", "Matambaka"))]
         common = pair["evidence"][0]
-        self.assertEqual(common["level"], "Very likely")
-        self.assertIn('Matambaka has the other name "Budburon"', common["text"])
+        # A saved other name is not proof: rated "Check", never "Very likely", and left out of "Merge all".
+        self.assertEqual(common["level"], "Saved name")
+        self.assertIn('Matambaka has "Budburon" saved as another name', common["text"])
+        self.assertEqual((pair["confidence"], pair["auto_merge"]), ("medium", False))
         text = str(pair["evidence"])
         self.assertNotIn("spelling rules", text)
         self.assertNotIn("Never priced", text)
@@ -3867,3 +3869,52 @@ class AutoMergeNamesTests(TestCase):
         self.client.force_authenticate(vendor)
         self.assertEqual(self.client.get("/api/fish-species/merges/").status_code, 403)
         self.assertEqual(self.client.post("/api/fish-species/merges/1/undo/").status_code, 403)
+
+    def test_a_merge_is_remembered(self):
+        """Merged by hand once: added again, it goes to the same fish without comparing prices."""
+        self.client.force_authenticate(self.officer)
+        self.client.post(f"/api/fish-species/{self.other.pk}/merge/", {"into": self.keep.pk}, format="json")
+        again = self.client.post("/api/fish-species/", {"name": "andohaw"}, format="json")
+        self.assertEqual((again.status_code, again.data["id"]), (200, self.keep.pk))
+        self.assertTrue(again.data["already_merged"])
+        self.assertEqual(self.names(), ["Anduhaw"])
+        # Added another way (e.g. a command): merged at the next login.
+        FishSpecies.objects.create(name="Andohaw")
+        self.login()
+        self.assertEqual(self.names(), ["Anduhaw"])
+        # The other name removed by hand: forgotten.
+        FishSpecies.objects.filter(pk=self.keep.pk).update(aliases=[])
+        self.client.post("/api/fish-species/", {"name": "Andohaw"}, format="json")
+        self.assertEqual(self.names(), ["Andohaw", "Anduhaw"])
+
+    def test_not_the_same_fish_is_remembered(self):
+        self.client.force_authenticate(self.officer)
+        sci = "Selar crumenophthalmus"
+        a = FishSpecies.objects.create(name="Bodboron", scientific_name=sci, aliases=["Matambaka", "Budburon"])
+        b = FishSpecies.objects.create(name="Matambaka", scientific_name=sci)
+        listed = lambda: [p for p in self.client.get("/api/fish-species/similar-names/").data
+                          if "Bodboron" in (p["keep"]["name"], p["other"]["name"])]
+        self.assertEqual(listed()[0]["confidence"], "medium")
+        done = self.client.post("/api/fish-species/not-same/", {"a": a.pk, "b": b.pk}, format="json")
+        self.assertEqual(done.status_code, 200, done.data)
+        self.assertIn("one is probably wrong", done.data["message"])
+        a.refresh_from_db()
+        self.assertEqual(a.aliases, ["Budburon"])
+        self.assertEqual(listed(), [])
+        self.assertEqual(self.client.post("/api/fish-species/not-same/", {"a": a.pk, "b": a.pk}, format="json").status_code, 400)
+
+    def test_not_fish_is_listed_but_never_removed(self):
+        self.client.force_authenticate(self.officer)
+        r = self.client.post("/api/fish-species/", {"name": "Pusit"}, format="json")
+        self.assertIn("may not be a fish", r.data["duplicate_warning"])
+        data = self.client.get("/api/fish-species/merges/").data
+        self.assertEqual((data["not_fish"], data["not_fish_names"]), (1, ["Pusit"]))
+        self.login()
+        self.assertIn("Pusit", self.names())
+
+    def test_starter_list_does_not_bring_back_a_merged_name(self):
+        from io import StringIO
+        from django.core.management import call_command
+        FishSpecies.objects.create(name="Bolinao", aliases=["Dilis"])
+        call_command("load_fish_species", stdout=StringIO())
+        self.assertNotIn("Dilis", self.names())

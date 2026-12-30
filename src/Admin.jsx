@@ -2361,7 +2361,11 @@ function FishSpecies({ species, setSpecies, priceRecords, notify }) {
       payload
     );
 
-    if (photoFile) {
+    // NOTE: the server's note: a possible duplicate, maybe not a fish, or a name
+    // merged before (already_merged: nothing was added, so no photo is uploaded).
+    const warning = result?.duplicate_warning;
+    const known = Boolean(result?.already_merged);
+    if (photoFile && !known) {
       result = await uploadSpeciesPhoto(result.id, photoFile);
     }
 
@@ -2372,11 +2376,13 @@ function FishSpecies({ species, setSpecies, priceRecords, notify }) {
         ? prev.map((item) =>
             item.id === editing.id ? updated : item
           )
-        : [...prev, updated]
+        : known
+          ? prev.map((item) => (item.id === updated.id ? updated : item))
+          : [...prev, updated]
     );
 
 
-    notify(editing ? "Species updated successfully." : "Species added successfully.");
+    notify(warning || (editing ? "Species updated successfully." : "Species added successfully."));
     setShowForm(false);
     setEditing(null);
   } catch (error) {

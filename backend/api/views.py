@@ -1496,10 +1496,10 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         fishes = list(FishSpecies.objects.annotate(price_total=Count("price_records")))
         out = []
         # NOTE: pairs come from look-alike common names AND same/close scientific names.
-        from .fish_merge import kept_apart
-        apart = kept_apart()  # NOTE: pairs a person separated with Undo are not suggested again.
+        from .fish_merge import is_apart, kept_apart
+        apart = kept_apart()  # NOTE: pairs a person said are different fish are not suggested again.
         for a, b, ratio, info in duplicate_evidence(all_duplicate_pairs(fishes), PriceRecord):
-            if frozenset((a.pk, b.pk)) in apart:
+            if is_apart(a, b, apart):
                 continue
             keep, other = (a, b) if (a.price_total, -a.pk) >= (b.price_total, -b.pk) else (b, a)
             out.append((keep, other, ratio, info))
@@ -1547,7 +1547,12 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         from .models import FishMerge, SystemSetting
         rows = FishMerge.objects.select_related("merged_by", "undone_by")[:100]
         unclear = [p for p in self.similar_names(request).data if p["confidence"] != "low"]
+        # NOTE: items that may not be fish (shrimp, squid...). Only listed for
+        # review: nothing is removed until an officer ticks and confirms it.
+        not_fish = [i for i in self.non_fish(request).data if i["is_active"]]
         return Response({
+            "not_fish": len(not_fish),
+            "not_fish_names": [i["name"] for i in not_fish[:3]],
             "automatic_on": SystemSetting.load().auto_merge_names_enabled,
             "to_check": len(unclear),
             "to_check_names": [f'{p["other"]["name"]} / {p["keep"]["name"]}' for p in unclear[:3]],
@@ -1558,6 +1563,44 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
                 "undone_by": m.undone_by.username if m.undone_by else "",
                 "cannot_undo": undo_problem(m),
             } for m in rows],
+        })
+
+    @action(detail=False, methods=["post"], url_path="not-same")
+    def not_same(self, request):
+        """NOTE: "Not the same fish": never suggest or merge this pair again. Body: {"a": id, "b": id}."""
+        from .fish_merge import mark_different
+        from .species_tools import scientific_match
+        ids = [str(request.data.get(k) or "") for k in ("a", "b")]
+        fish = {f.pk: f for f in FishSpecies.objects.filter(pk__in=[i for i in ids if i.isdigit()])}
+        if len(fish) != 2:
+            return Response({"message": "Choose two different fish."}, status=status.HTTP_400_BAD_REQUEST)
+        a, b = fish.values()
+        mark_different(a, b, request.user)
+        message = f"Saved. {a.name} and {b.name} are different fish and will not be suggested again."
+        if scientific_match(a.scientific_name, b.scientific_name)[0] in ("same", "close"):
+            message += f" Both still have the scientific name {a.scientific_name}, so one is probably wrong: press Edit to correct it."
+        return Response({"message": message})
+
+    def create(self, request, *args, **kwargs):
+        """
+        NOTE: a name that was merged before ("Andohaw" into "Anduhaw") is not
+        added again; the answer is the fish it was merged into, with a note.
+        """
+        from .fish_merge import remembered_target
+        from .models import SystemSetting
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        name = serializer.validated_data["name"]
+        target = None
+        if SystemSetting.load().auto_merge_names_enabled:
+            target = remembered_target(name, request.data.get("scientific_name") or "")
+        if target is None:
+            return super().create(request, *args, **kwargs)
+        self._log("matched to a merged name", target, {"typed": name})
+        return Response({
+            **self.get_serializer(target).data, "already_merged": True,
+            "duplicate_warning": (f"{name} was not added: it was merged into {target.name} before. If they are different "
+                                  f"fish, press Undo in Duplicate names, Merged names."),
         })
 
     @action(detail=False, methods=["post"], url_path=r"merges/(?P<merge_id>[0-9]+)/undo")

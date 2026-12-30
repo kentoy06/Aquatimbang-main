@@ -88,9 +88,12 @@ Website: https://aquatimbang.pages.dev
   **Suggested pairs**, **Merge any two fish** (pick the fish to merge away
   and the fish to keep); each suggested pair shows **Common name**, **Scientific name**,
   **Prices** (and **Same day** when it happened) with how sure each one is.
+  **Not the same fish** (beside the Keep buttons) hides a wrong pair for good.
   The third tab, **Merged names**, lists the latest merges with an **Undo** button
 - Clear double names are merged automatically when you log in and after an
-  import; the **bell** (top right) says what was merged and how many to check
+  import; the **bell** (top right) says what was merged, how many
+  pairs to check, and how many items may not be fish
+- A name merged before is matched to the same fish when it is added again
 - **Add / Edit Fish Species**: a possible duplicate no longer stops the save;
   a note at the bottom of the screen (shown above the pop-up) says which fish
   and which name matched

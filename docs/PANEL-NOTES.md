@@ -387,21 +387,24 @@ Before, only the exact words in the name were checked, which is why only one ite
   or nearly the same **scientific names** (`duplicate_evidence()`,
   `common_match()`, `scientific_match()` in `species_tools.py`). Each pair
   shows one line per piece of evidence:
-  - **Common name**: Very likely (the same name, maybe spelled another way
-    or saved as another name of one fish, which is named) / Likely
-    (SequenceMatcher ratio ≥ 0.86) / Different.
-  - **Scientific name**: Very likely (same genus and species) / Likely
+  - **Common name**: Same spelling (after the spelling rules) / Look-alike
+    (SequenceMatcher ratio ≥ 0.86) / Saved name (one is saved as another name
+    of the other) / Different.
+  - **Scientific name**: Same (genus and species) / Nearly the same
     (a spelling slip: ≤ 2 letters differ in the species, or 1 in the genus) /
-    Possible (same genus, species not given) / Different (another species
-    or genus) / Not given.
+    Same genus (species not given) / Different / Not given.
   - **Prices**: closeness = 1 − |median A − median B| ÷ larger median.
   - **Same day**: shown only when both were priced on the same day in the
     same market (a sign of two different fish).
 
   Rating: **Probably different** if 3+ same days, prices < 50% alike, or a
-  different scientific name. **Very likely** if the same or close scientific
-  name, or the same common name (or ≥ 92% alike), with prices ≥ 75% alike
-  (or too few) and never on the same day. Otherwise **Check**.
+  different scientific name. **Very likely** only if the two names themselves
+  are spelled the same (or ≥ 92% alike), with prices ≥ 75% alike (or too few)
+  and never on the same day. Otherwise **Check**.
+  A saved other name or an equal scientific name gives only **Check**, because
+  a person may have typed or merged it by mistake. Example: Bodboron and
+  Matambaka were rated "Very likely" for that reason, but the team checked
+  that they are different fish.
   **Merge all very likely** only merges pairs whose common names match too,
   because one fish can have several local names.
 - **Merge any two fish** (new): for a duplicate the system did not suggest
@@ -440,6 +443,18 @@ that pair again. A merge by hand that had to remove a price (both had one on
 the same day) cannot be undone.
 
 The 75% limit is the team's setting, not from a published study.
+
+**Remembered merges** (`remembered_target()`): after "Andohaw" is merged into
+"Anduhaw" once, by a person or by the system, the answer is remembered. If
+"Andohaw" is typed, imported or added again, it goes straight to "Anduhaw"
+without comparing prices. Undo, or removing the other name, makes it forget.
+
+**Not the same fish** (`mark_different()`, table `DifferentFish`): the pair is
+never suggested or merged again, and a wrong "other name" link between the two
+is removed. The person decides; the system remembers.
+
+**Not fish**: shrimp, squid, shellfish and so on are only **listed**, with a
+notification. Nothing is removed until an officer ticks the item and confirms.
 
 **Goal:** only fish, each under one name, so price records and forecasts are
 not split or mixed → fair pricing and better market information.

@@ -351,23 +351,24 @@ def common_match(a, b):
     NOTE: compares the common (local) names of two fish, including their
     saved other names. Returns (level, text, ratio):
       "same"      the same name, or the same name spelled another way
-                  (o/u, e/i, ao/aw, double letters), maybe through an other
-                  name saved on one fish;
+                  (o/u, e/i, ao/aw, double letters);
+      "alias"     one fish has the other's name saved as another name. That is
+                  only what someone typed or merged before, so it is NOT proof;
       "close"     look-alike: SequenceMatcher ratio >= SIMILAR_RATIO (0.86);
       "different" the names do not look alike (one fish can still have
                   several local names).
     """
+    if spelling_key(a.name) == spelling_key(b.name):
+        return "same", f'"{a.name}" and "{b.name}" are the same name spelled differently', 1.0
     best = (0.0, a.name, b.name)
     for x in names_of(a):
         for y in names_of(b):
             if spelling_key(x) == spelling_key(y):
-                if x == a.name and y == b.name:
-                    text = f'"{a.name}" and "{b.name}" are the same name spelled differently'
-                elif y != b.name:
-                    text = f'{b.name} has the other name "{y}", the same as {a.name if x == a.name else f"{a.name} ({x})"}'
+                if y != b.name:
+                    text = f'{b.name} has "{y}" saved as another name'
                 else:
-                    text = f'{a.name} has the other name "{x}", the same as {b.name}'
-                return "same", text, 1.0
+                    text = f'{a.name} has "{x}" saved as another name'
+                return "alias", f"{text}. This could have been saved by mistake", similarity(a.name, b.name)
             ratio = similarity(x, y)
             if ratio > best[0]:
                 best = (ratio, x, y)
@@ -403,7 +404,10 @@ def all_duplicate_pairs(fishes):
     return pairs
 
 
-LEVEL_WORDS = {"same": "Very likely", "close": "Likely", "genus": "Possible", "different": "Different", None: "Not given"}
+# NOTE: these words say what was COMPARED, not how sure the system is; the
+# overall rating (Very likely / Check / Probably different) says that.
+NAME_WORDS = {"same": "Same spelling", "close": "Look-alike", "alias": "Saved name", "different": "Different"}
+SCIENTIFIC_WORDS = {"same": "Same", "close": "Nearly the same", "genus": "Same genus", "different": "Different", None: "Not given"}
 
 
 def duplicate_evidence(pairs, PriceRecord):
@@ -423,8 +427,7 @@ def duplicate_evidence(pairs, PriceRecord):
     Rating ("confidence"):
       low    priced on 3+ same days, prices less than 50% alike, or a
              different scientific name;
-      high   the same/close scientific name, or the same common name (or
-             92%+ alike), with prices at least 75% alike (or too few to
+      high   the same common name (or 92%+ alike), with prices at least 75% alike (or too few to
              compare) and never on the same day;
       medium anything else.
     "Merge all very likely" only merges high pairs whose common names also
@@ -451,8 +454,8 @@ def duplicate_evidence(pairs, PriceRecord):
         closeness = (1 - abs(ma - mb) / max(ma, mb)) if ma and mb else None
         overlap = len(days.get(a.pk, set()) & days.get(b.pk, set()))
         evidence = [
-            {"topic": "Common name", "level": LEVEL_WORDS[name_level], "tone": name_level, "text": name_text},
-            {"topic": "Scientific name", "level": LEVEL_WORDS[sci_level], "tone": sci_level or "none", "text": sci_text},
+            {"topic": "Common name", "level": NAME_WORDS[name_level], "tone": name_level, "text": name_text},
+            {"topic": "Scientific name", "level": SCIENTIFIC_WORDS[sci_level], "tone": sci_level or "none", "text": sci_text},
         ]
         if closeness is not None:
             evidence.append({"topic": "Prices", "level": f"{round(closeness * 100)}% alike", "tone": "info",
@@ -462,12 +465,15 @@ def duplicate_evidence(pairs, PriceRecord):
         if overlap:
             evidence.append({"topic": "Same day", "level": "Different", "tone": "different",
                              "text": f"both priced on {overlap} same day{'s' if overlap != 1 else ''} in the same market"})
-        name_ok = name_level == "same" or name_ratio >= 0.92
+        # NOTE: only the two names themselves count here. A saved other name or
+        # an equal scientific name may have been typed or copied by mistake, so
+        # alone they give "Check": a person who knows the fish decides.
+        name_ok = name_level == "same" or similarity(a.name, b.name) >= 0.92
         sci_ok = sci_level in ("same", "close")
         price_ok = closeness is None or closeness >= 0.75
         if overlap >= 3 or (closeness is not None and closeness < 0.5) or sci_level == "different":
             confidence = "low"
-        elif (sci_ok or name_ok) and price_ok and overlap == 0:
+        elif name_ok and price_ok and overlap == 0:
             confidence = "high"
         else:
             confidence = "medium"

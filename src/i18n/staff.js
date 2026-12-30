@@ -342,6 +342,7 @@ export const STAFF_PHRASES = {
   "Fish tracked by the system.": ["Mga isdang sinusubaybayan ng sistema.", "Mga isda nga gisubay sa sistema."],
   "Not fish": ["Hindi isda", "Dili isda"],
   "Duplicate names": ["Dobleng pangalan", "Dobleng ngalan"],
+  "Not the same fish": ["Hindi magkaparehong isda", "Dili parehas nga isda"],
   "Merged names": ["Pinagsamang pangalan", "Gihiusa nga ngalan"],
   "Undo merge": ["Bawiin ang pagsasama", "Bawia ang paghiusa"],
   "No names merged yet.": ["Wala pang pinagsamang pangalan.", "Wala pay gihiusa nga ngalan."],
