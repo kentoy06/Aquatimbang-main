@@ -1190,6 +1190,23 @@ class LoginLockout(models.Model):
         return f"{self.username}: {self.failed_attempts} failed"
 
 
+class RememberedDevice(models.Model):
+    """
+    NOTE: "Remember me for 7 days". One row per phone or computer where the
+    user ticked the box. The device keeps a long random key; only its SHA-256
+    hash is stored here, so the database alone cannot be used to log in.
+    See remember_device.py.
+    """
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="remembered_devices")
+    key_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.user.username} until {self.expires_at}"
+
+
 class TokenActivity(models.Model):
     """When a login token was last used, so idle sessions can expire."""
 

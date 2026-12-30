@@ -220,18 +220,22 @@ and `src/components/FishProfileModal.jsx`
 
 ### 5-1. "Remember me for 7 days" (login)
 
-**File:** `src/api/rememberLogin.js`
+**Files:** `backend/api/remember_device.py`, `src/api/rememberLogin.js`
 
-- Tick the highlighted **Remember me for 7 days** box when logging in, and the
-  **username** is filled in on this device for the next 7 days
-  (expiry = time of login + 7 × 24 hours). Untick it to forget it.
-- **AquaTimbang never saves the password itself.** Browser storage can be read
-  by scripts on the page, so a password kept there would be unsafe. Instead,
-  the page asks the browser to show its own **"Save password?"** question. If
-  the user agrees, the browser fills in the password too (Chrome, Edge,
-  Android). Other browsers use their normal password saving. A password saved
-  in the browser stays until the user removes it there; the 7 days are for the
-  username.
+1. The user logs in with the password and ticks **Remember me for 7 days**.
+2. The server gives that device a long random **key**. The database keeps only
+   the SHA-256 hash of the key.
+3. When the session has ended (30 idle minutes, closed browser, or logout), the
+   login page shows **Continue as (name)**. One press, no password.
+
+    valid until = time of the password login + 7 days
+
+- **The password is never saved on the device.**
+- The key stops working after 7 days, when "Log in as someone else" is pressed,
+  when the password is changed or reset, or when the account is disabled.
+- The idle logout stays on, so an open page is still closed after 30 minutes.
+- **Limit to know:** anyone holding a remembered device can press Continue, so
+  the box must be ticked only on one's own phone or computer.
 
 ### 5-2. Settings for older users (bottom of the side menu)
 
@@ -241,8 +245,8 @@ and `src/components/FishProfileModal.jsx`
 | Setting | What it does |
 |---|---|
 | Dark theme | Dark background, light text (photos keep their real colours). **High contrast is included.** |
+| High contrast | Darker text and colours, and clear dark borders on boxes, fields, buttons and tables. Turns on by itself with the dark theme |
 | Text size | Normal / Large / Extra large: the whole dashboard at 100% / 115% / 130% |
-| High contrast | Darker text and colours, and clear dark borders on boxes, fields, buttons and tables, for the light theme |
 
 Saved on the device only (no server change). Logging out does not remove it:
 the login page is dark too, and it is still dark after logging in again.
@@ -500,6 +504,7 @@ slow mobile data → better market information.
 | Flagging unusual prices | Learned anomaly detection | `insights.py` |
 | Archiving unused vendor accounts | After 5 years without login, checked once a day | `archiving.py` |
 | Clearing old notifications | Removed automatically after a set number of days | Vendor dashboard |
+| Logging in again within 7 days | Remembered device, one press and no password (section 5-1) | `remember_device.py` |
 | Suggested selling price for vendors | Computed from their own costs | `ProfitHelper.jsx` |
 | Vendor's suggested price, reason and explanation | Made from the Profit Helper's result, sent with one tap (section 3) | `cost_suggestion.py` |
 | Usual costs in the Profit Helper | Filled in from the last batch sent | `ProfitHelper.jsx` |

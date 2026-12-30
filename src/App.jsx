@@ -25,7 +25,7 @@ const dashboardFallback = <div style={{ padding: 40, textAlign: "center", color:
 import { API_BASE_URL } from "./api/config.js";
 import { logout, SESSION_ENDED_EVENT, useIdleLogout, usePresenceHeartbeat } from "./api/session.js";
 import { ForgotPasswordForm, ResetPasswordPage } from "./components/PasswordReset.jsx";
-import { forgetLogin, offerToSavePassword, readRememberedLogin, rememberLogin, savedPasswordFor } from "./api/rememberLogin.js";
+import { continueRememberedLogin, forgetLogin, readRememberedLogin, rememberLogin } from "./api/rememberLogin.js";
 // NOTE: applies the saved dark theme / text size as soon as the site opens.
 import "./api/displaySettings.js";
 
@@ -89,7 +89,9 @@ function App() {
     // (Separate from the automatic logout after being idle, which stays on
     // for security: see useIdleLogout below.)
     const tr = (text) => translate(language, text);
-    const confirmed = await askConfirm(tr("Do you really want to log out?"), {
+    const confirmed = await askConfirm(tr(readRememberedLogin()?.key
+      ? "Do you really want to log out? This device still remembers you, so you can come back without your password."
+      : "Do you really want to log out?"), {
       title: tr("Log out?"),
       confirmLabel: tr("Log out"),
       cancelLabel: tr("Stay logged in"),
@@ -211,22 +213,14 @@ function App() {
 
 function Login({ onLogin, onBack, onRegister, notice = "" }) {
   const t = useT();
-  // Login form values. NOTE: a username saved with "Remember me" (within 7
-  // days) fills the form in automatically; see src/api/rememberLogin.js.
-  const [remembered] = useState(readRememberedLogin);
+  // NOTE: a device remembered within the last 7 days shows "Continue as (name)"
+  // instead of the form, so no password is needed; see src/api/rememberLogin.js.
+  const [remembered, setRemembered] = useState(readRememberedLogin);
+  const [continuing, setContinuing] = useState(false);
+  const canContinue = Boolean(remembered?.key);
   const [username, setUsername] = useState(() => remembered?.username || "");
   const [remember, setRemember] = useState(() => Boolean(remembered));
   const [password, setPassword] = useState("");
-  // NOTE: when the browser has the password saved for the remembered username,
-  // fill it in too (unless the user already started typing one).
-  useEffect(() => {
-    if (!remembered) return undefined;
-    let cancelled = false;
-    savedPasswordFor(remembered.username).then((saved) => {
-      if (saved && !cancelled) setPassword((typed) => typed || saved);
-    });
-    return () => { cancelled = true; };
-  }, [remembered]);
   const [showPassword, setShowPassword] = useState(false);
 
   // Error message displayed underneath the form.
@@ -240,6 +234,67 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
   /* =========================
      REAL DJANGO LOGIN
   ========================= */
+
+  // Save the session from the server's answer and open the right dashboard.
+  const openSession = (data) => {
+    // Save the token so other API requests can use it.
+    localStorage.setItem("authToken", data.token);
+    localStorage.setItem("sessionIdleMinutes", String(data.session_idle_minutes || 30));
+
+    // Save basic information about the logged-in user.
+    localStorage.setItem(
+      "user",
+      JSON.stringify(data.user)
+    );
+
+    // Read the REAL role returned by Django.
+    const role = data.user.role;
+    const dashboard = { "Fish Vendor": "Vendor", "LGU Officer": "LGU", "Administrator": "Admin" }[role];
+
+    // A temporary password from the Administrator must be replaced first.
+    if (dashboard && data.must_change_password) {
+      setForceChange({ dashboard, temporaryPassword: password });
+      return;
+    }
+
+    // Open the correct dashboard.
+    if (dashboard) {
+      onLogin(dashboard);
+    } else {
+      // Unknown roles should not be allowed into a dashboard.
+      localStorage.removeItem("authToken");
+      localStorage.removeItem("user");
+
+      setError(
+        `Unknown AquaTimbang role: ${role || "No role assigned"}`
+      );
+    }
+  };
+
+  // "Continue as (name)": log in with this device's key, no password.
+  const continueLogin = async () => {
+    if (continuing) return;
+    setContinuing(true);
+    setError("");
+    try {
+      const data = await continueRememberedLogin(remembered);
+      if (data) { openSession(data); return; }
+      setRemembered(null);
+      setError(t("Please enter your password to log in again."));
+    } catch {
+      setError(t("Unable to connect to the AquaTimbang server."));
+    } finally {
+      setContinuing(false);
+    }
+  };
+
+  const switchAccount = () => {
+    forgetLogin();
+    setRemembered(null);
+    setUsername("");
+    setRemember(false);
+    setError("");
+  };
 
   const handleSubmit = async (e) => {
     // Prevent the browser from refreshing the page.
@@ -268,6 +323,7 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
 
           // Convert the username/password into JSON.
           body: JSON.stringify({
+            remember,
             username: username.trim(),
             password: password,
           }),
@@ -300,45 +356,11 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
         return;
       }
 
-      // NOTE: "Remember me for 7 days": keep the username here and let the
-      // browser offer to save the password; unticked = forget the username.
-      if (remember) {
-        rememberLogin(username.trim());
-        if (!data.must_change_password) offerToSavePassword(username.trim(), password);
-      } else forgetLogin();
-
-      // Save the token so other API requests can use it.
-      localStorage.setItem("authToken", data.token);
-      localStorage.setItem("sessionIdleMinutes", String(data.session_idle_minutes || 30));
-
-      // Save basic information about the logged-in user.
-      localStorage.setItem(
-        "user",
-        JSON.stringify(data.user)
-      );
-
-      // Read the REAL role returned by Django.
-      const role = data.user.role;
-      const dashboard = { "Fish Vendor": "Vendor", "LGU Officer": "LGU", "Administrator": "Admin" }[role];
-
-      // A temporary password from the Administrator must be replaced first.
-      if (dashboard && data.must_change_password) {
-        setForceChange({ dashboard, temporaryPassword: password });
-        return;
-      }
-
-      // Open the correct dashboard.
-      if (dashboard) {
-        onLogin(dashboard);
-      } else {
-        // Unknown roles should not be allowed into a dashboard.
-        localStorage.removeItem("authToken");
-        localStorage.removeItem("user");
-
-        setError(
-          `Unknown AquaTimbang role: ${role || "No role assigned"}`
-        );
-      }
+      // NOTE: "Remember me for 7 days": save the key the server made for this
+      // device. A login without the tick forgets the device.
+      forgetLogin();
+      rememberLogin(data);
+      openSession(data);
     } catch (error) {
       // This normally means Django is offline or unreachable.
       console.error("Login error:", error);
@@ -484,7 +506,7 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                 </h3>
 
                 <p>
-                  {t("Enter your username and password.")}
+                  {canContinue ? t("Welcome back!") : t("Enter your username and password.")}
                 </p>
 
               </div>
@@ -496,12 +518,16 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                 </div>
               )}
 
-              {remembered && !notice && !error && (
-                <div className="remembered-note" role="status">
-                  {t("Welcome back! Your username is already filled in.")}
+              {canContinue ? (
+                <div className="continue-login">
+                  <button type="button" className="primary-btn full-btn" onClick={continueLogin} disabled={continuing}>
+                    {continuing ? t("Logging in…") : t("Continue as {name}", { name: remembered.name })}
+                  </button>
+                  <small>{t("No password needed until {date}.", { date: new Date(remembered.expires).toLocaleDateString("en-PH", { month: "long", day: "numeric" }) })}</small>
+                  {error && <div className="login-error" role="alert">⚠ {error}</div>}
+                  <button type="button" className="forgot-link" onClick={switchAccount}>{t("Log in as someone else")}</button>
                 </div>
-              )}
-
+              ) : (
               <form onSubmit={handleSubmit}>
 
                 {/* Username */}
@@ -568,18 +594,12 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                 </div>
 
 
-                {/* Remember me + forgot password */}
-                {/* NOTE: a highlighted box, so older users notice it. */}
-                <label className={`remember-me${remember ? " on" : ""}`}>
-                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                  <span>
-                    <strong>{t("Remember me for 7 days")}</strong>
-                    <small>{t("Fills in your login next time. Use only on your own phone or computer.")}</small>
-                  </span>
-                </label>
-
-                <div className="forgot-link-row">
-
+                {/* Remember me (left) and forgot password (right), on one line */}
+                <div className="login-options">
+                  <label className="remember-me" title={t("Use only on your own phone or computer.")}>
+                    <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                    {t("Remember me for 7 days")}
+                  </label>
                   <button
                     type="button"
                     className="forgot-link"
@@ -590,9 +610,7 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                   >
                     {t("Forgot password?")}
                   </button>
-
                 </div>
-
 
                 {/* Login errors */}
                 {error && (
@@ -611,6 +629,7 @@ function Login({ onLogin, onBack, onRegister, notice = "" }) {
                 </button>
 
               </form>
+              )}
 
 
               {/* Registration link */}

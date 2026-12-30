@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "../api/config.js";
+import Icon from "./Icon.jsx";
 import { CONDITIONS } from "./fishConditions.js";
 import { CostTable, reasonWhy } from "./CostDetails.jsx";
 import { SUGGESTION_REASONS } from "../api/suggestionReasons.js";
@@ -344,36 +345,25 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
 
   return (
     <div className="config-card profit-helper">
-      <div className="config-header"><div className="config-icon orange">📈</div><div>
+      <div className="config-header"><div className="config-icon orange"><Icon name="calculator" /></div><div>
         <h3>{t("Your costs and profit")}</h3>
         <p>{speciesName}{municipality ? ` · ${municipality}` : ""}</p>
       </div></div>
 
       <div className="profit-layout">
         <div className="profit-inputs">
-          <div className="profit-fields">
+          {/* NOTE: the form follows the order of the vendor's day, like a
+              receipt: 1 what was bought, 2 what else was paid (one line per
+              cost, amounts in one column, then the total), 3 the selling price. */}
+          <section className="profit-step">
+            <h4><i>1</i>{t("Fish you bought")}</h4>
+            <div className="profit-fields">
             <div className="form-group"><label htmlFor="ph-kg">{t("Kilos bought")}</label>
               <div className="input-with-unit"><input id="ph-kg" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={boughtKg} onChange={(e) => setBoughtKg(e.target.value)} /><span>kg</span></div>
             </div>
             <div className="form-group"><label htmlFor="ph-buy">{t("Buying price per kg")}</label>
               <div className="input-with-unit"><input id="ph-buy" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={buyPerKg} onChange={(e) => setBuyPerKg(e.target.value)} /><span>₱/kg</span></div>
             </div>
-            <fieldset className="profit-costs profit-wide">
-              <legend>{t("Other costs for this batch")} <small>({t("leave blank if none")})</small></legend>
-              {filledFromLast && <small className="profit-hint filled-note">✨ {t("Filled in from your last batch. Change only what is different today.")}</small>}
-              <div className="profit-cost-grid">
-                {COST_ITEMS.map((c) => (
-                  <div className="form-group" key={c.key}><label htmlFor={`ph-cost-${c.key}`}>{t(c.label)}</label>
-                    <div className="input-with-unit"><input id={`ph-cost-${c.key}`} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={costs[c.key]} onChange={(e) => setTypedCosts({ ...costs, [c.key]: e.target.value })} /><span>₱</span></div>
-                  </div>
-                ))}
-                {costValues.other > 0 && (
-                  <div className="form-group"><label htmlFor="ph-cost-note">{t("What is the other cost?")}</label>
-                    <input id="ph-cost-note" type="text" maxLength={60} placeholder={t("e.g. scale fee, cleaning")} value={otherNote} onChange={(e) => setTypedNote(e.target.value)} />
-                  </div>
-                )}
-              </div>
-            </fieldset>
             <div className="form-group profit-wide"><label htmlFor="ph-condition">{t("Condition of the fish when bought")}</label>
               <select id="ph-condition" value={condition} onChange={(e) => setCondition(e.target.value)}>
                 {CONDITIONS.map((c) => <option key={c.key} value={c.key}>{t(c.label)}</option>)}
@@ -388,11 +378,38 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                 </small>
               </div>
             </div>
+            </div>
+          </section>
+
+          <section className="profit-step">
+            <h4><i>2</i>{t("Other costs for this batch")} <small>({t("leave blank if none")})</small></h4>
+            {filledFromLast && <small className="profit-hint filled-note">{t("Filled in from your last batch. Change only what is different today.")}</small>}
+            <div className="cost-lines">
+              {COST_ITEMS.map((c) => (
+                <div className="cost-line" key={c.key}>
+                  <label htmlFor={`ph-cost-${c.key}`}>{t(c.label)}</label>
+                  <div className="input-with-unit"><span>₱</span><input id={`ph-cost-${c.key}`} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={costs[c.key]} onChange={(e) => setTypedCosts({ ...costs, [c.key]: e.target.value })} /></div>
+                </div>
+              ))}
+              {costValues.other > 0 && (
+                <div className="cost-line">
+                  <label htmlFor="ph-cost-note">{t("What is the other cost?")}</label>
+                  <input id="ph-cost-note" type="text" maxLength={60} placeholder={t("e.g. scale fee, cleaning")} value={otherNote} onChange={(e) => setTypedNote(e.target.value)} />
+                </div>
+              )}
+              <div className="cost-line total"><span>{t("Total other costs")}</span><b>{costsValid ? peso(values.otherCosts) : "—"}</b></div>
+            </div>
+          </section>
+
+          <section className="profit-step">
+            <h4><i>3</i>{t("Selling price")}</h4>
+            <div className="profit-fields">
             <div className="form-group profit-wide"><label htmlFor="ph-sell">{t("Your selling price per kg")}</label>
               <div className="input-with-unit"><input id="ph-sell" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder={lguPrice ? lguPrice.toFixed(2) : "0.00"} value={sellPerKg} onChange={(e) => setSellPerKg(e.target.value)} /><span>₱/kg</span></div>
               <small className="profit-hint">{lguPrice ? t("Leave blank to use the LGU price ({price}).", { price: peso(lguPrice) }) : t("No LGU price for this fish yet, so enter your own selling price.")}</small>
             </div>
-          </div>
+            </div>
+          </section>
           {errors.map((e) => <div className="error-box" key={e}>{e}</div>)}
           <button type="button" className="secondary-btn" onClick={clear}>{t("Clear")}</button>
         </div>

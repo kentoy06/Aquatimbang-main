@@ -3,7 +3,7 @@
 # ============================================================
 # Django authentication function.
 from django.http import FileResponse, Http404
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from .models import FishVendorVerification, LGUOfficerVerification
 from django.contrib.auth import authenticate
@@ -65,6 +65,45 @@ def rejected_message(profile):
     if reason:
         return f"Your registration was rejected: {reason} Contact your LGU office if you have questions."
     return "Your registration was rejected. Contact your LGU office."
+
+def start_session(user, profile, extra=None):
+    """Start a login session and return what the website needs (token, user, role)."""
+    # Record the login time (token logins do not do this automatically).
+    from django.contrib.auth.models import update_last_login
+    update_last_login(None, user)
+    # Create or retrieve the authentication token; the session starts now.
+    token, _ = Token.objects.get_or_create(user=user)
+    TokenActivity.objects.update_or_create(token=token, defaults={"last_seen": timezone.now()})
+    log_activity(user, "logged in", "Authentication", user.pk, user.username)
+    return Response(
+        {
+            "message": "Login successful.",
+            "token": token.key,
+            "session_idle_minutes": settings.SESSION_IDLE_MINUTES,
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "role": profile.role.name,
+                "municipality": (
+                    profile.municipality.name
+                    if profile.municipality
+                    else None
+                ),
+                "municipality_id": (
+                    profile.municipality.id
+                    if profile.municipality
+                    else None
+                ),
+            },
+            "must_change_password": profile.must_change_password,
+            **(extra or {}),
+        },
+        status=status.HTTP_200_OK,
+    )
+
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
@@ -146,41 +185,40 @@ def login_user(request):
         else:
             message = "Account disabled. Contact administrator."
         return Response({"message": message}, status=status.HTTP_403_FORBIDDEN)
-    # Record the login time (token logins do not do this automatically).
-    from django.contrib.auth.models import update_last_login
-    update_last_login(None, user)
     LoginLockout.objects.filter(username=username.lower()).delete()
-    # Create or retrieve the authentication token; the session starts now.
-    token, _ = Token.objects.get_or_create(user=user)
-    TokenActivity.objects.update_or_create(token=token, defaults={"last_seen": timezone.now()})
-    log_activity(user, "logged in", "Authentication", user.pk, user.username)
-    return Response(
-        {
-            "message": "Login successful.",
-            "token": token.key,
-            "session_idle_minutes": settings.SESSION_IDLE_MINUTES,
-            "user": {
-                "id": user.id,
-                "username": user.username,
-                "email": user.email,
-                "first_name": user.first_name,
-                "last_name": user.last_name,
-                "role": profile.role.name,
-                "municipality": (
-                    profile.municipality.name
-                    if profile.municipality
-                    else None
-                ),
-                "municipality_id": (
-                    profile.municipality.id
-                    if profile.municipality
-                    else None
-                ),
-            },
-            "must_change_password": profile.must_change_password,
-        },
-        status=status.HTTP_200_OK,
+    # NOTE: "Remember me for 7 days": give this device its own key. Not with a
+    # temporary password, which must be replaced first.
+    extra = {}
+    if request.data.get("remember") is True and not profile.must_change_password:
+        from .remember_device import remember
+        key, expires = remember(user)
+        extra = {"remember_key": key, "remember_until": expires}
+    return start_session(user, profile, extra)
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def remembered_login(request):
+    """
+    NOTE: log in with the key of a remembered device instead of a password
+    (see remember_device.py). {"key": ..., "forget": true} forgets the device.
+    """
+    from .remember_device import find, forget
+    key = request.data.get("key")
+    if request.data.get("forget") is True:
+        forget(key)
+        return Response({"message": "This device was forgotten."})
+    device = find(key)
+    profile = getattr(device.user, "aquatimbang_profile", None) if device else None
+    allowed = (
+        profile is not None and device.user.is_active and profile.is_active
+        and profile.account_status == UserProfile.STATUS_APPROVED and not profile.must_change_password
     )
+    if not allowed:
+        forget(key)
+        return Response({"message": "Please enter your password to log in again."}, status=status.HTTP_401_UNAUTHORIZED)
+    return start_session(device.user, profile)
 # ============================================================
 # REGISTRATION
 # ============================================================
@@ -3621,6 +3659,7 @@ def active_admin_count(exclude_user_id=None):
 def end_sessions(user):
     """Log the user out everywhere by deleting their API token."""
     Token.objects.filter(user=user).delete()
+    user.remembered_devices.all().delete()  # "Remember me" keys stop working too
 
 
 def clean_account_fields(data, user=None, creating=False):
@@ -4689,7 +4728,7 @@ def confirm_password_reset(request):
         user.set_password(password)  # also makes the link unusable
         user.save(update_fields=["password"])
         UserProfile.objects.filter(user=user).update(must_change_password=False)
-        Token.objects.filter(user=user).delete()  # log out other devices
+        end_sessions(user)  # log out other devices
         LoginLockout.objects.filter(username=user.username.lower()).delete()
         log_activity(user, "password reset", "Authentication", user.pk, user.username)
     return Response({"message": "Your password has been changed. You can now log in."})

@@ -1350,11 +1350,28 @@ table th {
 .leftover-list .secondary-btn { padding: 2px 8px; }
 
 /* Itemized costs */
-.profit-costs { border: 1px solid #e2eaf1; border-radius: 12px; padding: 10px 12px 2px; margin: 0 0 14px; min-width: 0; }
-.profit-costs legend { padding: 0 6px; font-size: 13px; font-weight: 600; color: var(--navy-900); }
-.profit-costs legend small { font-weight: 400; color: #64748b; }
-.profit-cost-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 12px; }
-.profit-cost-grid .form-group label { font-size: 12.5px; }
+/* The three steps of the form; costs are lines with one column of amounts. */
+.profit-step { margin-bottom: 14px; padding: 14px 16px 16px; border: 1px solid #dbe5ee; border-radius: 12px; }
+.profit-step h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid #e8eef4; font-size: 15px; color: var(--navy-900); }
+.profit-step h4 i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--navy-800); color: #fff; font-size: 13px; font-style: normal; }
+.profit-step h4 small { font-size: 12.5px; font-weight: 400; color: #64748b; }
+.profit-step .form-group:last-child { margin-bottom: 0; }
+.cost-line { display: grid; grid-template-columns: minmax(0, 1fr) 180px; align-items: center; gap: 14px; padding: 6px 0; }
+.cost-line label, .cost-line > span { font-size: 14px; font-weight: 500; color: #344054; }
+.cost-line > input { width: 100%; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #cfdbe6; border-radius: 8px; font: inherit; font-size: 14px; }
+.cost-line.total { margin-top: 6px; padding-top: 12px; border-top: 1px solid #98a9ba; }
+.cost-line.total > span { font-weight: 700; color: var(--navy-900); }
+.cost-line.total b { padding-right: 10px; text-align: right; font-size: 16px; color: var(--navy-900); }
+/* One clean box for a number and its unit (no box inside a box). */
+.content :is(.profit-helper, .leftover-log) .input-with-unit { border: 1px solid #cfdbe6; border-radius: 8px; background: #fff; overflow: hidden; }
+.content :is(.profit-helper, .leftover-log) .input-with-unit input { flex: 1; width: 100%; min-width: 0; height: 38px; border: 0; border-radius: 0; box-shadow: none; font-size: 14px; }
+.content :is(.profit-helper, .leftover-log) .input-with-unit:focus-within { border-color: var(--ocean); box-shadow: 0 0 0 3px rgba(23, 105, 143, 0.15); }
+.content :is(.profit-helper, .leftover-log) .input-with-unit { align-items: stretch; }
+.content :is(.profit-helper, .leftover-log) .input-with-unit span { height: auto; }
+.content .cost-line .input-with-unit input { padding-right: 12px; }
+.content .cost-line .input-with-unit input, .content .cost-line .input-with-unit input::placeholder { text-align: right; }
+.content .config-icon:has(svg) { color: var(--navy-800) !important; }
+@media (max-width: 480px) { .cost-line { grid-template-columns: minmax(0, 1fr) 132px; } .profit-step { padding: 12px; } }
 
 /* Markup rating */
 .markup-badge { display: flex; gap: 14px; align-items: center; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; border: 1px solid; }
@@ -2584,7 +2601,7 @@ html:is([data-contrast="high"], [data-theme="dark"]):has(.app, .login-page) :is(
   .content input, .content select, .content textarea, .login-right input, .login-right select, .modal :is(input, select, textarea),
   .secondary-btn, .topbar, .topbar select, .language-picker, .notif-bell, .input-with-unit, .locked-field,
   .panel, .config-card, .stat-card, .quick-card, .my-fish-card, .activity, .history-list, .profile-field,
-  .profit-stats > div, .profit-costs, .profit-breakdown, .unsold-result, .price-guide dl > div, .fish-feature-price, .fish-feature-fields,
+  .profit-stats > div, .profit-step, .profit-step h4, .profit-breakdown, .unsold-result, .price-guide dl > div, .fish-feature-price, .fish-feature-fields,
   .fish-photo-frame, .fish-multi-button, .fish-multi-panel, .fish-multi-card, .page-tabs, .page-tabs button, .settings-sizes button,
   .settings-row, .modal, .confirm-box, .check-list, .fish-picker-list, .fish-picker-search, .similar-names-table, .similar-names-row,
   .cost-table, .factor-guide, .factor-guide-grid > div, .msg-layout, .msg-bubble, .search-box, .profit-empty, .bottom-nav, th, td
@@ -2805,4 +2822,4 @@ html[data-theme="dark"]:has(.app, .login-page) [class*="backdrop"] { background:
 .content .fish-multi-card button:hover { background: #fff1f2; border-color: #f3a5ae; color: #be123c; }
 .my-fish-none { margin: 10px 0 0; font-size: 14px; color: #667085; }
 
-.settings-row .switch:has(input:disabled) { opacity: 0.55; pointer-events: none; }
+.settings-row .switch:has(input:disabled) { pointer-events: none; }

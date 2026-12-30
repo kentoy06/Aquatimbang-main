@@ -1,25 +1,22 @@
 // AquaTimbang - "Remember me for 7 days" on the login form.
 //
-// NOTE: After a login with the box ticked, the USERNAME is saved on this
-// device with an expiry date 7 days later. The next time the login form opens
-// it is filled in automatically, until the 7 days are over (then it is
-// forgotten) or the box is unticked at the next login.
+// NOTE: After a password login with the box ticked, the server gives this
+// device a long random KEY that works for 7 days. When the session has ended
+// (30 idle minutes, closed browser, or logout), the login page shows
+// "Continue as (name)": one press sends the key and the user is logged in
+// without typing the password.
 //
-// The PASSWORD is never saved by AquaTimbang: anything kept in the browser's
-// storage can be read by other scripts on the page, so storing a password
-// there would be unsafe. Instead the page asks the BROWSER's own password
-// manager (which keeps passwords protected) to save it: "Save password?"
-// appears after the login, and if the user agrees, the password is filled in
-// too. This works in Chrome, Edge and Android browsers; other browsers use
-// their normal password saving (autocomplete="current-password").
+// The PASSWORD is never saved. The key can be cancelled (another account is
+// chosen, the password is changed, the account is disabled) and it ends by
+// itself after 7 days. Server side: backend/api/remember_device.py.
 //
-//   expiry = time of login + REMEMBER_DAYS x 24 h
+//   valid until = time of the password login + 7 x 24 h
+
+import { API_BASE_URL } from "./config.js";
 
 const KEY = "rememberedLogin";
-export const REMEMBER_DAYS = 7;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
-// { username, expires } when a saved username is still valid, else null.
+// { username, name, key, expires } while still valid, else null.
 export function readRememberedLogin() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "null");
@@ -33,33 +30,41 @@ export function readRememberedLogin() {
   }
 }
 
-export function rememberLogin(username) {
+function forgetHere() {
+  try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
+}
+
+const send = (body) => fetch(`${API_BASE_URL}/auth/remembered-login/`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+// Save the key from the server's login answer (`data`) on this device.
+export function rememberLogin(data) {
+  if (!data.remember_key) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify({ username, expires: Date.now() + REMEMBER_DAYS * DAY_MS }));
+    localStorage.setItem(KEY, JSON.stringify({
+      username: data.user.username,
+      name: data.user.first_name || data.user.username,
+      key: data.remember_key,
+      expires: new Date(data.remember_until).getTime(),
+    }));
   } catch { /* storage unavailable: nothing is remembered */ }
 }
 
-const canUsePasswordManager = () => typeof window !== "undefined" && "PasswordCredential" in window && Boolean(navigator.credentials);
-
-// Ask the browser to offer "Save password?" (never saved without a yes).
-export function offerToSavePassword(username, password) {
-  if (!canUsePasswordManager()) return;
-  try {
-    navigator.credentials.store(new window.PasswordCredential({ id: username, password, name: username })).catch(() => {});
-  } catch { /* not supported here: the login still works */ }
-}
-
-// The password the browser saved for this username, or "" when there is none.
-export async function savedPasswordFor(username) {
-  if (!canUsePasswordManager()) return "";
-  try {
-    const found = await navigator.credentials.get({ password: true, mediation: "optional" });
-    return found?.password && found.id?.toLowerCase() === username.toLowerCase() ? found.password : "";
-  } catch {
-    return "";
-  }
-}
-
+// Forget this device here and on the server.
 export function forgetLogin() {
-  try { localStorage.removeItem(KEY); } catch { /* storage unavailable */ }
+  const saved = readRememberedLogin();
+  forgetHere();
+  if (saved?.key) send({ key: saved.key, forget: true }).catch(() => {});
+}
+
+// Log in with the saved key. Returns the same answer as a password login,
+// or null when the key no longer works (the password is needed again).
+export async function continueRememberedLogin(saved) {
+  const response = await send({ key: saved.key });
+  if (response.status === 401) { forgetHere(); return null; }
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  return response.json();
 }

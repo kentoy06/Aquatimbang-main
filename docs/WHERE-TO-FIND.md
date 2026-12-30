@@ -22,10 +22,10 @@ Website: https://aquatimbang.pages.dev
 ## 👥 Every account (Fish Vendor, LGU Officer, Administrator)
 
 **Login form:**
-- **Remember me for 7 days** highlighted box: the username fills in by itself next time (and the password, if you let the browser save it)
+- **Remember me for 7 days** (beside Forgot password?): next time press **Continue as (your name)**, no password needed
 
 **⚙ Settings** (very bottom of the side menu, under Logout):
-- Dark theme (includes high contrast, stays on after logging out), Text size (Normal / Large / Extra large), High contrast, Reset to default
+- Dark theme (turns on high contrast by itself, stays on after logging out), High contrast right below it, Text size (Normal / Large / Extra large), Reset to default
 
 **My Profile / Admin Profile** (side menu):
 - Completion shown as a circle with the percentage
@@ -50,6 +50,7 @@ Website: https://aquatimbang.pages.dev
   (lowest, average, highest official price in the last 30 days). It comes
   pre-filled when "Change it first" is pressed in the Profit Helper.
 - **Profit Helper**:
+  - The form has three steps: 1 Fish you bought, 2 Other costs (with their total), 3 Selling price
   - Itemized costs: ice, transport, stall rent, helper, bags, electricity, other
   - Markup badge: ✅ Fair / ⚠ High / ⛔ Too high
   - The formula under every result, and "📐 How these numbers are calculated"

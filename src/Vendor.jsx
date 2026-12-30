@@ -560,7 +560,7 @@ function MyFishCard({ account, species, notify }) {
   return (
     <div className="config-card" id="profile-species_sold" tabIndex={-1}>
       <div className="config-header">
-        <div className="config-icon green">🐟</div>
+        <div className="config-icon green"><Icon name="fish" /></div>
         <div><h3>{t("Fish I Sell")}</h3><p>{t("These appear first on your dashboard.")}</p></div>
       </div>
       {/* NOTE: only the chosen fish are shown, as picture cards; the full list
@@ -1452,7 +1452,7 @@ function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, rec
       {error && <div className="panel" style={{ padding: 16, marginBottom: 16, color: "#b91c1c" }}>Unable to load published prices: {error}</div>}
       <div className="config-grid">
         <div className="config-card">
-          <div className="config-header"><div className="config-icon blue">🧮</div><div>
+          <div className="config-header"><div className="config-icon blue"><Icon name="calculator" /></div><div>
             <h3>{t("Compute Reference Amount")}</h3><p>{t("Weight × latest published price per kilogram")}</p>
           </div></div>
           <div className="form-group"><label htmlFor="calc-weight">{t("Weight in Kilograms")}</label>

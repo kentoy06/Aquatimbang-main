@@ -3705,3 +3705,68 @@ class DuplicateEvidenceTests(StallSampleTests):
         FishSpecies.objects.create(name="Mamsah", scientific_name="Caranx sexfasciatus")
         pair = self._pairs()[frozenset(("Mamsa", "Mamsah"))]
         self.assertEqual(pair["confidence"], "low")
+
+
+class RememberMeTests(TestCase):
+    """NOTE: "Remember me for 7 days" logs in again without the password."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+    URL = "/api/auth/remembered-login/"
+
+    def login(self, **extra):
+        return APIClient().post("/api/auth/login/", {"username": "v0", "password": "TestPass123!", **extra}, format="json").data
+
+    def again(self, key, **extra):
+        return APIClient().post(self.URL, {"key": key, **extra}, format="json")
+
+    def test_only_when_ticked(self):
+        self.assertNotIn("remember_key", self.login())
+        self.assertIn("remember_key", self.login(remember=True))
+
+    def test_continue_after_logout_and_after_idle(self):
+        first = self.login(remember=True)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {first['token']}")
+        client.post("/api/auth/logout/")
+        again = self.again(first["remember_key"])
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(again.data["user"]["username"], "v0")
+        # Idle for a day: the session ends, the device is still remembered.
+        TokenActivity.objects.update(last_seen=timezone.now() - _timedelta(days=1))
+        client.credentials(HTTP_AUTHORIZATION=f"Token {again.data['token']}")
+        self.assertEqual(client.get("/api/auth/me/").status_code, 401)
+        self.assertEqual(self.again(first["remember_key"]).status_code, 200)
+
+    def test_ends_after_seven_days(self):
+        from .models import RememberedDevice
+        key = self.login(remember=True)["remember_key"]
+        left = RememberedDevice.objects.get().expires_at - timezone.now()
+        self.assertTrue(_timedelta(days=6, hours=23) < left <= _timedelta(days=7))
+        RememberedDevice.objects.update(expires_at=timezone.now())
+        self.assertEqual(self.again(key).status_code, 401)
+
+    def test_key_is_not_stored_and_wrong_keys_fail(self):
+        from .models import RememberedDevice
+        key = self.login(remember=True)["remember_key"]
+        self.assertNotEqual(RememberedDevice.objects.get().key_hash, key)
+        for bad in ("", "wrong", None, 5, {"a": 1}, RememberedDevice.objects.get().key_hash):
+            self.assertEqual(self.again(bad).status_code, 401)
+
+    def test_forget_password_change_and_disabled_account_stop_it(self):
+        key = self.login(remember=True)["remember_key"]
+        self.again(key, forget=True)
+        self.assertEqual(self.again(key).status_code, 401)
+
+        data = self.login(remember=True)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {data['token']}")
+        changed = client.post("/api/auth/change-password/", {"current_password": "TestPass123!", "new_password": "NewPass456!x"}, format="json")
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(self.again(data["remember_key"]).status_code, 401)
+
+        user = self.vendors[0]
+        user.set_password("TestPass123!")
+        user.save()
+        key = self.login(remember=True)["remember_key"]
+        UserProfile.objects.filter(user=user).update(is_active=False)
+        self.assertEqual(self.again(key).status_code, 401)

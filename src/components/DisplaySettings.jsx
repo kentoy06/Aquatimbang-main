@@ -46,6 +46,14 @@ function SettingsDialog({ onClose }) {
           <Switch id="set-dark" checked={dark} onChange={(on) => setDisplaySettings({ theme: on ? "dark" : "light" })} />
         </div>
 
+        <div className="settings-row">
+          {/* NOTE: the dark theme always uses high contrast, so its switch shows
+              ON and stays on. Placed right below it, so the change is easy to see.
+              The user's own choice comes back in light theme. */}
+          <div><strong>High contrast</strong><small>{dark ? "Turned on automatically with the dark theme." : "Darker text and lines."}</small></div>
+          <Switch id="set-contrast" disabled={dark} checked={dark || settings.contrast === "high"} onChange={(on) => setDisplaySettings({ contrast: on ? "high" : "normal" })} />
+        </div>
+
         <div className="settings-row settings-row-stack">
           <div><strong>Text size</strong><small>Makes words and buttons bigger.</small></div>
           <div className="settings-sizes" role="radiogroup" aria-label="Text size">
@@ -57,13 +65,6 @@ function SettingsDialog({ onClose }) {
               </button>
             ))}
           </div>
-        </div>
-
-        <div className="settings-row">
-          {/* NOTE: the dark theme always uses high contrast, so its switch shows
-              ON and locked. The vendor's own choice comes back in light theme. */}
-          <div><strong>High contrast</strong><small>{dark ? "Already on with the dark theme." : "Darker text and lines."}</small></div>
-          <Switch id="set-contrast" disabled={dark} checked={dark || settings.contrast === "high"} onChange={(on) => setDisplaySettings({ contrast: on ? "high" : "normal" })} />
         </div>
 
         <div className="confirm-actions">

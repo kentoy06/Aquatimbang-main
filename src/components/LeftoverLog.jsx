@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "../api/config.js";
+import Icon from "./Icon.jsx";
 import { CONDITIONS } from "./fishConditions.js";
 
 /*
@@ -73,7 +74,7 @@ export default function LeftoverLog({ t, speciesId, speciesName, onSaved, notify
 
   return (
     <div className="config-card leftover-log">
-      <div className="config-header"><div className="config-icon blue">📝</div><div>
+      <div className="config-header"><div className="config-icon blue"><Icon name="pencil" /></div><div>
         <h3>{t("End-of-day record")}</h3>
         <p>{t("At closing, record how much {fish} was left unsold or spoiled. The Profit Helper learns your expected unsold % from these records.", { fish: speciesName || t("fish") })}</p>
       </div></div>
