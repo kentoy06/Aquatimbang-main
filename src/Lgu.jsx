@@ -1872,6 +1872,14 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
           <h2>Vendor Management</h2>
           <p>Monitor the fish vendor accounts registered under your municipality.</p>
         </div>
+        {/* NOTE: quick totals: vendors, active accounts and who is online now. */}
+        {!loading && !error && (
+          <div className="page-stats">
+            <span><b>{fisherfolk.length}</b> vendor{fisherfolk.length === 1 ? "" : "s"}</span>
+            <span><b>{fisherfolk.filter((f) => statusLabel(f) === "Active").length}</b> active</span>
+            <span className="on"><i aria-hidden="true" /><b>{fisherfolk.filter((f) => f.is_online).length}</b> online now</span>
+          </div>
+        )}
       </div>
 
       {viewing && (
@@ -1879,7 +1887,7 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
           <div className="modal profile-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-profile-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <h3 id="vendor-profile-title">Vendor Profile</h3>
-              <button className="modal-close" onClick={() => setViewing(null)} aria-label="Close">✕</button>
+              <button className="modal-close" onClick={() => setViewing(null)} aria-label="Close"><Icon name="x" size={18} /></button>
             </div>
 
             <div className="pm-body">
@@ -1944,10 +1952,10 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
 
       <div className="panel">
         <div className="table-tools">
-          <div className="search-box">
-            🔍
-            <input type="text" placeholder="Search vendors..." value={search} onChange={(e) => setSearch(e.target.value)} />
-          </div>
+          <label className="search-box search-field">
+            <Icon name="search" size={17} />
+            <input type="search" placeholder="Search by name, username or market…" aria-label="Search vendors" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
         </div>
 
         <PagedTable>
@@ -1969,7 +1977,13 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
             ) : error ? (
               <tr><td colSpan="8" className="empty-row">{error}</td></tr>
             ) : visible.length === 0 ? (
-              <tr><td colSpan="8" className="empty-row">No vendors found.</td></tr>
+              <tr><td colSpan="8" className="empty-row">
+                <div className="empty-state">
+                  <span className="empty-state-icon" aria-hidden="true"><Icon name="users" size={24} /></span>
+                  <b>{search ? `No vendors match “${search}”` : "No vendors yet"}</b>
+                  <small>{search ? "Try another name or market." : "Approved Fish Vendors of your municipality will appear here."}</small>
+                </div>
+              </td></tr>
             ) : (
               visible.map((f) => (
                 <tr key={f.id}>
@@ -1986,9 +2000,9 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
                   <td>{f.suggestion_count}</td>
                   <td>{formatDay(f.last_submission)}</td>
                   <td>
-                    <div className="action-icons">
-                      <button title="View Profile" onClick={() => setViewing(f)}>👁</button>
-                    </div>
+                    <button type="button" className="check-mini row-view" onClick={() => setViewing(f)} aria-label={`View profile of ${f.name}`}>
+                      <Icon name="eye" size={15} />View
+                    </button>
                   </td>
                 </tr>
               ))

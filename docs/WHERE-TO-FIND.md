@@ -80,9 +80,15 @@ Website: https://aquatimbang.pages.dev
 - **Why?** beside a fish → "See the costs": the computation behind a price sent from the Profit Helper
   (Administrator: **Vendor Suggestions**, in the Reason column)
 
+**Vendor Registrations** (side menu, under FISH VENDORS):
+- **Refresh** button (top right); **Approval guidelines** bar → **Show** / **Hide**
+- Table of pending vendors with photo or initials, document buttons
+  (Profile photo, Vendor permit, Stall photo), **Approve** and **Reject**
+
 **Vendor Management** (side menu, under FISH VENDORS):
-- The vendor's photo beside each name; **👁** opens the profile: contact, permit,
-  market stall and its photo, fish they sell, and recent suggestions
+- Totals beside the title: vendors, active, online now
+- Search box; the vendor's photo beside each name; **View** opens the profile:
+  contact, permit, market stall and its photo, fish they sell, and recent suggestions
 
 **Fish Species Management** (side menu, under LGU OFFICER):
 - Table of registered fish with Edit, Activate/Deactivate and Remove

@@ -2849,3 +2849,64 @@ html[data-theme="dark"]:has(.app, .login-page) [class*="backdrop"] { background:
 .enter-price .form-group { margin-top: 14px; }
 .enter-price textarea { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; }
 .enter-price .input-with-unit input { border: 0; border-radius: 0; box-shadow: none; }
+
+/* =========================================================
+   VENDOR PAGES (Vendor Registrations, Vendor Management)
+   NOTE: line icons instead of emoji, and the same cards, pills and
+   colours as the Fish Species checks, so every page looks alike.
+========================================================= */
+.icon-btn { display: inline-flex !important; align-items: center; justify-content: center; gap: 7px; }
+.content button.approve.icon-btn, .content button.reject.icon-btn { padding: 8px 14px 8px 12px; }
+
+/* Approval guidelines bar */
+.guidelines-panel { overflow: hidden; }
+.guidelines-panel .guidelines-toggle { align-items: center; gap: 14px; padding: 14px 18px; }
+.guidelines-panel .guidelines-toggle:hover .guidelines-pill { border-color: var(--aqua); color: var(--ocean); background: #f3fbfd; }
+.guidelines-tile { width: 42px; height: 42px; border-radius: 12px; }
+.guidelines-title { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.guidelines-title b { font-size: 15px; font-weight: 700; color: var(--ink); }
+.guidelines-title small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.guidelines-pill {
+  flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px 7px 16px; border-radius: 999px;
+  border: 1px solid var(--line); background: #fff; color: var(--navy-800); font-size: 13px; font-weight: 600;
+}
+.guidelines-pill .ui-icon { transform: rotate(90deg); transition: transform .2s ease; }
+.guidelines-pill.open .ui-icon { transform: rotate(-90deg); }
+.guidelines-panel .guidelines-body { border-top: 1px solid #eef1f5; padding-top: 14px; }
+
+/* Document buttons in the registrations table */
+.doc-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid #cfe7ee; background: #f3fbfd; color: var(--ocean); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.doc-chip:hover { border-color: var(--aqua); background: #e3f6fa; }
+
+/* Search field */
+.content .search-box.search-field {
+  height: 40px; max-width: 380px; border-radius: 10px; border-color: #d7dfe8; background: #fff; color: #7b8794; cursor: text;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.content .search-box.search-field:focus-within { border-color: var(--aqua); box-shadow: 0 0 0 3px rgba(63, 193, 217, .18); color: var(--ocean); }
+.content .search-box.search-field input { font-size: 13.5px; background: transparent; color: var(--ink); }
+
+/* Totals next to the page title */
+.page-stats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.page-stats span {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px;
+  background: #fff; border: 1px solid var(--line); font-size: 13px; color: var(--muted); box-shadow: var(--shadow);
+}
+.page-stats b { color: var(--ink); font-weight: 700; }
+.page-stats .on i { width: 8px; height: 8px; border-radius: 50%; background: #12b76a; box-shadow: 0 0 0 3px rgba(18, 183, 106, .18); }
+
+/* View button and empty state */
+.row-view { padding: 7px 14px 7px 12px; }
+.empty-state { display: grid; justify-items: center; gap: 4px; padding: 26px 12px; text-align: center; }
+.empty-state-icon {
+  width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 6px;
+  background: #eaf7fa; color: var(--ocean);
+}
+.empty-state b { font-size: 14.5px; color: var(--ink); }
+.empty-state small { font-size: 13px; color: var(--muted); max-width: 420px; }
+.modal-close .ui-icon { display: block; }
+
+html[data-theme="dark"] :is(.guidelines-pill, .page-stats span, .doc-chip, .content .search-box.search-field) { background: transparent; }
