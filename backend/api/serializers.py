@@ -578,15 +578,18 @@ class FishSpeciesSerializer(serializers.ModelSerializer):
         same = next((fish for fish in others if name_key(fish.name) == name_key(name)), None)
         if same:
             raise serializers.ValidationError(f"{same.name} is already in the fish list.")
-        # Another spelling of a fish in the list ("Andohaw" for "Anduhaw").
-        from .species_tools import find_same_fish
-        how, similar = find_same_fish(name, list(others))
-        if similar is not None and how in ("alias", "spelling"):
-            raise serializers.ValidationError(
-                f"\"{name}\" looks like another spelling of {similar.name}, which is already in the fish list. "
-                f"Use {similar.name}, or add \"{name}\" as another name of {similar.name}."
-            )
+        # NOTE: a possible duplicate (another spelling, another fish's other
+        # name, same scientific name) no longer stops the save. It is checked
+        # in validate(), where the scientific name is known, and sent back as
+        # "duplicate_warning" so the officer decides. See possible_duplicate().
         return name
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # NOTE: only in the answer to an add or edit, when a possible duplicate was found.
+        if getattr(self, "duplicate_warning", ""):
+            data["duplicate_warning"] = self.duplicate_warning
+        return data
 
     def validate_aliases(self, value):
         from .validators import clean_fish_name
@@ -609,6 +612,15 @@ class FishSpeciesSerializer(serializers.ModelSerializer):
             known = known_scientific_name(name)
             if known:
                 attrs["scientific_name"] = known
+        # NOTE: warn (not refuse) when this may be the same fish as another record.
+        if "name" in attrs or "scientific_name" in attrs:
+            from .species_tools import duplicate_message, possible_duplicate
+            others = FishSpecies.objects.all()
+            if self.instance is not None:
+                others = others.exclude(pk=self.instance.pk)
+            sci = attrs.get("scientific_name", getattr(self.instance, "scientific_name", "") or "")
+            found = possible_duplicate(name, sci, list(others))
+            self.duplicate_warning = duplicate_message(name, found) if found else ""
         return attrs
 
     class Meta:

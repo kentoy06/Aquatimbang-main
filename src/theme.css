@@ -319,8 +319,15 @@ table th {
 
 .toast {
   background: var(--navy-900);
-  border-radius: 999px;
+  border-radius: 18px;
   box-shadow: 0 12px 28px rgba(3, 11, 20, 0.35);
+  /* NOTE: above every pop-up (Edit Fish box 99999, confirm 100001), so a
+     message about the open pop-up can always be read. Long messages wrap. */
+  z-index: 100002;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 32px));
+  text-align: center;
+  line-height: 1.45;
 }
 
 .modal {
@@ -1128,6 +1135,8 @@ table th {
     right: 12px;
     transform: none;
     text-align: center;
+    width: auto;
+    max-width: none;
   }
 }
 
@@ -2168,6 +2177,15 @@ table th {
 .dup-badge.high { background: #dcfae6; color: #067647; }
 .dup-badge.medium { background: #fef0c7; color: #b54708; }
 .dup-badge.low { background: #f2f4f7; color: #475467; }
+/* NOTE: one line per piece of evidence in Duplicate names (common name, scientific name, prices, same day). */
+.similar-names-why .dup-evidence { display: block; line-height: 1.45; }
+.similar-names-why .dup-evidence b, .similar-names-why .dup-evidence .dup-level { display: inline; }
+.dup-evidence b { color: #344054; font-weight: 700; }
+.dup-level { font-weight: 700; }
+.dup-level.same { color: #067647; }
+.dup-level.close, .dup-level.genus { color: #b54708; }
+.dup-level.different { color: #b42318; }
+.dup-level.none, .dup-level.info { color: #475467; }
 .import-matched { margin: 6px 0 0; }
 .import-matched li { margin: 2px 0; }
 

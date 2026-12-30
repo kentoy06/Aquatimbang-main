@@ -81,10 +81,15 @@ Website: https://aquatimbang.pages.dev
 - The columns stay in the same place on every page
 - **Not fish** card (top) → **Review**: pop-up listing items that are not fish,
   with why each was found, **It's a fish**, **Select an item that is not fish**
-  (search any fish) and **Remove selected**
+  (search any fish), **Deactivate selected** (prices kept) and **Remove selected**;
+  nothing is ticked until you tick it
 - **Duplicate names** card (top) → **Review**: pop-up with two tabs,
   **Suggested pairs** and **Merge any two fish** (pick the fish to merge away
-  and the fish to keep)
+  and the fish to keep); each suggested pair shows **Common name**, **Scientific name**,
+  **Prices** (and **Same day** when it happened) with how sure each one is
+- **Add / Edit Fish Species**: a possible duplicate no longer stops the save;
+  a note at the bottom of the screen (shown above the pop-up) says which fish
+  and which name matched
 
 **External Factors** (side menu, under PRICES & ANALYTICS):
 - "⟳ Update now" button (top right)

@@ -2744,10 +2744,10 @@ class FishNameVariantTests(StallSampleTests):
         self.assertEqual(PriceRecord.objects.filter(fish_species=anduhaw).count(), 1)
         self.assertEqual(FishSpecies.objects.filter(name__in=["Bolinao", "Bolinaw"]).count(), 1)  # one fish, not two
         self.assertIn("Andohaw", FishSpecies.objects.get(pk=anduhaw.pk).aliases)  # remembered
-        # Adding the variant by hand is refused with a clear message.
+        # Adding the variant by hand is saved, with a warning that names the matching name.
         response = self.client.post("/api/fish-species/", {"name": "andohaw"}, format="json")
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("another spelling of Anduhaw", str(response.data))
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIn('"Andohaw" is also saved as another name of Anduhaw', response.data["duplicate_warning"])
 
     def test_similar_names_and_merge_keeps_the_spelling(self):
         keep = FishSpecies.objects.create(name="Timbongan")
@@ -3234,6 +3234,17 @@ class HistoryNotificationNonFishTests(StallSampleTests):
         self.assertEqual(non_fish_reason("Pusit", "")["kind"], "squid or octopus")
         self.assertIsNone(non_fish_reason("Atan", "Unknownus sample"))
 
+    def test_saved_check_results_update_when_fish_change(self):
+        """NOTE: results are saved for speed, but a new fish shows at once."""
+        FishSpecies.objects.create(name="Pusit")
+        self.assertEqual([r["name"] for r in self.client.get("/api/fish-species/non-fish/").data], ["Pusit"])
+        FishSpecies.objects.create(name="Hipon")
+        self.assertEqual([r["name"] for r in self.client.get("/api/fish-species/non-fish/").data], ["Hipon", "Pusit"])
+        FishSpecies.objects.create(name="Andohaw")
+        FishSpecies.objects.create(name="Anduhaw")
+        names = {(p["keep"]["name"], p["other"]["name"]) for p in self.client.get("/api/fish-species/similar-names/").data}
+        self.assertTrue({("Andohaw", "Anduhaw"), ("Anduhaw", "Andohaw")} & names)
+
     def test_its_a_fish_hides_an_item_from_the_check(self):
         item = FishSpecies.objects.create(name="Aninikad")
         done = self.client.post(f"/api/fish-species/{item.pk}/confirm-fish/", {"fish": True}, format="json")
@@ -3567,3 +3578,130 @@ class SuggestionFromCostsTests(TestCase):
         latest.weather = "stormy"
         latest.save()
         self.assertEqual(pick(246), "weather")
+
+
+class FishThumbnailTests(TestCase):
+    """NOTE: small copies of fish photos for tables and the price board (api/thumbnails.py)."""
+
+    def setUp(self):
+        import tempfile
+        from django.test import override_settings
+        media = override_settings(MEDIA_ROOT=tempfile.mkdtemp())
+        media.enable()
+        self.addCleanup(media.disable)
+        self.fish = FishSpecies.objects.create(name="Bangus")
+
+    def _photo(self, size=(600, 800), mode="RGBA", name="big.png"):
+        from io import BytesIO
+        from PIL import Image
+        from django.core.files.base import ContentFile
+        buffer = BytesIO()
+        Image.new(mode, size, (14, 124, 134, 200) if mode == "RGBA" else (14, 124, 134)).save(buffer, format="PNG")
+        self.fish.photo.save(name, ContentFile(buffer.getvalue()), save=True)
+
+    def _get(self, size="thumb"):
+        from io import BytesIO
+        from PIL import Image
+        response = APIClient().get(f"/api/fish-species/{self.fish.pk}/photo/", {"size": size} if size else {})
+        body = b"".join(response.streaming_content)
+        return response, Image.open(BytesIO(body)), body
+
+    def test_thumbnail_is_small_and_keeps_the_shape(self):
+        self._photo()
+        response, image, body = self._get()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/webp")
+        self.assertEqual(image.size, (96, 128))  # 600 x 800 shrunk to fit 128 px, not cropped
+        self.assertLess(len(body), len(self.fish.photo.read()))
+        # The full photo is still sent without ?size=thumb.
+        self.assertEqual(self._get(size=None)[1].size, (600, 800))
+
+    def test_thumbnail_is_made_once_and_renewed_with_a_new_photo(self):
+        from api.thumbnails import get_thumbnail
+        self._photo()
+        first, _ = get_thumbnail(self.fish)
+        self.assertEqual(get_thumbnail(self.fish)[0], first)  # reused, not made again
+        self._photo(size=(300, 200), mode="RGB", name="new.png")
+        second, _ = get_thumbnail(self.fish)
+        self.assertNotEqual(second, first)
+        self.assertFalse(self.fish.photo.storage.exists(first))  # the old thumbnail is removed
+        self.assertEqual(self._get()[1].size, (128, 85))
+
+    def test_broken_photo_falls_back_to_the_full_file(self):
+        from django.core.files.base import ContentFile
+        self.fish.photo.save("broken.png", ContentFile(b"not a picture"), save=True)
+        response = APIClient().get(f"/api/fish-species/{self.fish.pk}/photo/", {"size": "thumb"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"not a picture")
+
+    def test_command_makes_every_thumbnail(self):
+        from io import StringIO
+        from django.core.management import call_command
+        self._photo()
+        out = StringIO()
+        call_command("make_fish_thumbnails", stdout=out)
+        self.assertIn("1 thumbnail ready", out.getvalue())
+
+
+class PossibleDuplicateTests(StallSampleTests):
+    """NOTE: possible duplicates warn but never block, and scientific names decide."""
+
+    def test_alias_of_another_fish_is_named_and_saved(self):
+        FishSpecies.objects.create(name="Hinok", aliases=["Timbongan"])
+        response = self.client.post("/api/fish-species/", {"name": "Timbungan"}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertIn('Hinok (other name "Timbongan")', response.data["duplicate_warning"])
+
+    def test_different_genus_is_not_a_duplicate(self):
+        from api.species_tools import possible_duplicate, similar_pairs
+        a = FishSpecies.objects.create(name="Bariles", scientific_name="Thunnus albacares")
+        b = FishSpecies.objects.create(name="Barilis", scientific_name="Katsuwonus pelamis")
+        self.assertIsNone(possible_duplicate("Barilis", "Katsuwonus pelamis", [a]))
+        self.assertEqual(similar_pairs([a, b]), [])
+        response = self.client.patch(f"/api/fish-species/{b.pk}/", {"name": "Barilis"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("duplicate_warning", response.data)
+
+    def test_same_scientific_name_is_a_hint(self):
+        FishSpecies.objects.create(name="Danggit", scientific_name="Siganus canaliculatus")
+        response = self.client.post("/api/fish-species/", {"name": "Samaral", "scientific_name": "Siganus canaliculatus"}, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertIn("same scientific name", response.data["duplicate_warning"])
+
+    def test_exact_same_name_is_still_refused(self):
+        FishSpecies.objects.create(name="Bangus")
+        self.assertEqual(self.client.post("/api/fish-species/", {"name": "bangus"}, format="json").status_code, 400)
+
+
+class DuplicateEvidenceTests(StallSampleTests):
+    """NOTE: Duplicate names shows common-name and scientific-name evidence separately."""
+
+    def _pairs(self):
+        return {frozenset((p["keep"]["name"], p["other"]["name"])): p
+                for p in self.client.get("/api/fish-species/similar-names/").data}
+
+    def test_same_scientific_name_is_found_even_with_different_names(self):
+        FishSpecies.objects.create(name="Mamsa", scientific_name="Caranx ignobilis")
+        FishSpecies.objects.create(name="Talakitok", scientific_name="Caranx ignobillis")  # spelling slip
+        pair = self._pairs()[frozenset(("Mamsa", "Talakitok"))]
+        sci = next(e for e in pair["evidence"] if e["topic"] == "Scientific name")
+        self.assertEqual((sci["level"], pair["confidence"]), ("Likely", "high"))
+        self.assertFalse(pair["auto_merge"])  # different local names: a person decides
+        self.assertEqual(self.client.post("/api/fish-species/merge-likely/", {}, format="json").data["merged"], [])
+
+    def test_other_name_is_explained_and_no_spelling_rule_text(self):
+        FishSpecies.objects.create(name="Bodboron")
+        FishSpecies.objects.create(name="Matambaka", aliases=["Budburon"])
+        pair = self._pairs()[frozenset(("Bodboron", "Matambaka"))]
+        common = pair["evidence"][0]
+        self.assertEqual(common["level"], "Very likely")
+        self.assertIn('Matambaka has the other name "Budburon"', common["text"])
+        text = str(pair["evidence"])
+        self.assertNotIn("spelling rules", text)
+        self.assertNotIn("Never priced", text)
+
+    def test_different_species_rates_low(self):
+        FishSpecies.objects.create(name="Mamsa", scientific_name="Caranx ignobilis")
+        FishSpecies.objects.create(name="Mamsah", scientific_name="Caranx sexfasciatus")
+        pair = self._pairs()[frozenset(("Mamsa", "Mamsah"))]
+        self.assertEqual(pair["confidence"], "low")

@@ -1404,6 +1404,28 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
             rows.setdefault(name_key(name), {"name": name, "scientific_name": scientific, "registered": False})
         return Response(sorted(rows.values(), key=lambda row: row["name"].lower()))
 
+    def _catalog_cached(self, name, build):
+        """
+        NOTE (speed): the "Not fish" and "Duplicate names" results are saved
+        in the server's memory and reused until a fish or a price changes.
+        The fingerprint (signature) is: number of fish, last fish change,
+        number of prices, last price change. Any add, edit, merge or removal
+        changes it, so a saved result is never out of date.
+        """
+        from django.core.cache import cache
+        from django.db.models import Count, Max
+        fish = FishSpecies.objects.aggregate(n=Count("id"), last=Max("updated_at"))
+        prices = PriceRecord.objects.aggregate(n=Count("id"), last=Max("updated_at"))
+        import hashlib
+        # Hashed so the key has no spaces or colons (some cache servers refuse those).
+        fingerprint = hashlib.sha1(f"{fish['n']}|{fish['last']}|{prices['n']}|{prices['last']}".encode()).hexdigest()
+        key = f"catalog-check-{name}-{fingerprint}"
+        result = cache.get(key)
+        if result is None:
+            result = build()
+            cache.set(key, result, 60 * 60 * 6)
+        return result
+
     @action(detail=False, methods=["get"], url_path="similar-names")
     def similar_names(self, request):
         """
@@ -1411,22 +1433,22 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         "Anduhaw" and "Andohaw"), with their price counts, so the LGU can merge
         them. The fish with more prices is suggested as the one to keep.
         """
-        pairs = []
-        for keep, other, ratio, info in self._likely_duplicates():
-            pairs.append({
+        def build():
+            return [{
                 "keep": {"id": keep.pk, "name": keep.name, "prices": keep.price_total},
                 "other": {"id": other.pk, "name": other.name, "prices": other.price_total},
                 "similarity": ratio, **info,
-            })
-        return Response(pairs[:100])
+            } for keep, other, ratio, info in self._likely_duplicates()][:100]
+        return Response(self._catalog_cached("similar-names", build))
 
     def _likely_duplicates(self):
         """Similar-name pairs with their evidence; the fish with more prices is kept."""
         from django.db.models import Count
-        from .species_tools import duplicate_evidence, similar_pairs
+        from .species_tools import all_duplicate_pairs, duplicate_evidence
         fishes = list(FishSpecies.objects.annotate(price_total=Count("price_records")))
         out = []
-        for a, b, ratio, info in duplicate_evidence(similar_pairs(fishes), PriceRecord):
+        # NOTE: pairs come from look-alike common names AND same/close scientific names.
+        for a, b, ratio, info in duplicate_evidence(all_duplicate_pairs(fishes), PriceRecord):
             keep, other = (a, b) if (a.price_total, -a.pk) >= (b.price_total, -b.pk) else (b, a)
             out.append((keep, other, ratio, info))
         return out
@@ -1446,7 +1468,9 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
             return fish_id
         with transaction.atomic():
             for keep, other, ratio, info in self._likely_duplicates():
-                if info["confidence"] != "high":
+                # NOTE: only "Very likely" pairs whose common names also match;
+                # a same-scientific-name pair with different local names is left to a person.
+                if not info.get("auto_merge"):
                     continue
                 target_id, source_id = final(keep.pk), final(other.pk)
                 if target_id == source_id:
@@ -1563,14 +1587,17 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         """
         from django.db.models import Count
         from .species_tools import non_fish_reason
-        rows = FishSpecies.objects.filter(confirmed_fish=False).annotate(price_total=Count("price_records")).order_by("name")
-        found = []
-        for f in rows:
-            reason = non_fish_reason(f.name, f.scientific_name)
-            if reason:
-                found.append({"id": f.pk, "name": f.name, "scientific_name": f.scientific_name, "prices": f.price_total,
-                              "is_active": f.is_active, "kind": reason["kind"], "why": reason["why"]})
-        return Response(found)
+
+        def build():
+            rows = FishSpecies.objects.filter(confirmed_fish=False).annotate(price_total=Count("price_records")).order_by("name")
+            found = []
+            for f in rows:
+                reason = non_fish_reason(f.name, f.scientific_name)
+                if reason:
+                    found.append({"id": f.pk, "name": f.name, "scientific_name": f.scientific_name, "prices": f.price_total,
+                                  "is_active": f.is_active, "kind": reason["kind"], "why": reason["why"]})
+            return found
+        return Response(self._catalog_cached("non-fish", build))
 
     @action(detail=True, methods=["post"], url_path="confirm-fish")
     def confirm_fish(self, request, pk=None):
@@ -1614,6 +1641,20 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         fish = self.get_object()
         if not fish.photo:
             raise Http404("No photo for this species.")
+        # NOTE (speed): ?size=thumb sends the small copy (about 128 px, a few
+        # KB) used by tables, pickers and the price board; see thumbnails.py.
+        # If it cannot be made, the full photo is sent instead.
+        if request.query_params.get("size") == "thumb":
+            from .thumbnails import get_thumbnail
+            try:
+                name, kind = get_thumbnail(fish)
+                response = FileResponse(fish.photo.storage.open(name, "rb"), content_type=kind)
+                # The address carries ?v=<last change>, so a new photo gets a new address.
+                response["Cache-Control"] = "public, max-age=604800"
+                return response
+            except Exception:  # unreadable photo: fall back to the full photo below
+                import logging
+                logging.getLogger(__name__).warning("Could not make a thumbnail for fish %s", fish.pk, exc_info=True)
         try:
             fish.photo.open("rb")
         except (FileNotFoundError, OSError):
@@ -3209,10 +3250,12 @@ class VendorPriceSuggestionViewSet(viewsets.ModelViewSet):
 # ============================================================
 # PREDICTIVE ANALYTICS (SARIMAX) — EXTERNAL FACTORS AND FORECASTS
 # ============================================================
-from .forecasting import NotEnoughData, data_signature, daily_series, generate_forecast
+# NOTE: the forecasting code (pandas, numpy, statsmodels) is imported inside
+# the forecast views below, not here. Loading those libraries takes several
+# seconds on PythonAnywhere, and the server has one worker, so importing them
+# at start-up made every page wait after each Reload.
 from .models import ClosedFishingSeason, ExternalFactor, ForecastRun, Prediction
 from .serializers import ClosedFishingSeasonSerializer, ExternalFactorSerializer, ForecastRunSerializer
-from .explanations import explain_price
 
 # Longest forecast a user can request, in days.
 MAX_FORECAST_HORIZON = 30
@@ -3370,10 +3413,12 @@ def price_explanation(request):
             municipality = Municipality.objects.get(pk=int(request.query_params["municipality"]))
         except (ValueError, Municipality.DoesNotExist):
             return Response({"message": "Choose a valid municipality."}, status=status.HTTP_400_BAD_REQUEST)
+    from .explanations import explain_price  # NOTE: loads pandas only when needed
     return Response(explain_price(species, municipality))
 
 
 def forecast_response(run, species_id, municipality_id, cached):
+    from .forecasting import daily_series
     series, _ = daily_series(species_id, municipality_id)
     history = [
         {"date": day.date(), "price": round(float(price), 2)}
@@ -3394,6 +3439,7 @@ def price_forecast(request):
     A saved forecast is reused until new prices or external factors are
     recorded.
     """
+    from .forecasting import NotEnoughData, data_signature, generate_forecast  # NOTE: loaded on first use
     if approved_role(request.user) is None:
         return Response({"message": "An approved account is required."}, status=status.HTTP_403_FORBIDDEN)
 

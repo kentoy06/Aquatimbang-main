@@ -370,12 +370,36 @@ Before, only the exact words in the name were checked, which is why only one ite
   for good (`confirmed_fish = true`; the check won't list it again).
 - **Select an item that is not fish**: search the whole fish list and add
   any item by hand, even one the check did not find.
+- **Nothing is ticked at first**: the officer ticks each item to act on
+  (or **Select all**). Items added by hand are ticked.
+- **Deactivate selected**: hides the items from vendors and the public price
+  board, but **keeps them and their prices** (`is_active = false`). They can
+  be activated again in the fish table. Use it when unsure.
 - **Remove selected**: removes the items and their prices after a
   confirmation. The Audit Log keeps what was removed.
 
 **Duplicate names**, two tabs:
-- **Suggested pairs**: same as before (rated Very likely / Check / Probably
-  different from the spelling, the prices and the days priced).
+- **Suggested pairs**: found from look-alike **common names** and the same
+  or nearly the same **scientific names** (`duplicate_evidence()`,
+  `common_match()`, `scientific_match()` in `species_tools.py`). Each pair
+  shows one line per piece of evidence:
+  - **Common name**: Very likely (the same name, maybe spelled another way
+    or saved as another name of one fish, which is named) / Likely
+    (SequenceMatcher ratio ≥ 0.86) / Different.
+  - **Scientific name**: Very likely (same genus and species) / Likely
+    (a spelling slip: ≤ 2 letters differ in the species, or 1 in the genus) /
+    Possible (same genus, species not given) / Different (another species
+    or genus) / Not given.
+  - **Prices**: closeness = 1 − |median A − median B| ÷ larger median.
+  - **Same day**: shown only when both were priced on the same day in the
+    same market (a sign of two different fish).
+
+  Rating: **Probably different** if 3+ same days, prices < 50% alike, or a
+  different scientific name. **Very likely** if the same or close scientific
+  name, or the same common name (or ≥ 92% alike), with prices ≥ 75% alike
+  (or too few) and never on the same day. Otherwise **Check**.
+  **Merge all very likely** only merges pairs whose common names match too,
+  because one fish can have several local names.
 - **Merge any two fish** (new): for a duplicate the system did not suggest
   (e.g. a local name and its English name). Pick (1) the fish to merge away
   and (2) the fish to keep. The prices of (1) move to (2), and the name of (1)
@@ -384,6 +408,83 @@ Before, only the exact words in the name were checked, which is why only one ite
 
 **Goal:** only fish, each under one name, so price records and forecasts are
 not split or mixed → fair pricing and better market information.
+
+**Adding or editing a fish with a possible duplicate** (`possible_duplicate()`
+in `species_tools.py`): the fish is **saved anyway**, and a note says which
+fish and which name matched, so the officer decides. Only an exactly equal
+name ("bangus" when "Bangus" exists) is refused. The evidence, in order:
+
+1. **Other name**: the name is saved as another name of a fish (for example
+   after an earlier merge). Example: "Timbungan" matched Hinok because Hinok
+   had "Timbongan" among its other names; the note now says so.
+2. **Same spelling** after the Cebuano/Filipino rules (o = u, e = i,
+   ao = aw, double letters once): "Andohaw" = "Anduhaw".
+3. **Look-alike**: SequenceMatcher ratio of the spelling keys ≥ 0.86
+   (names of 5+ letters).
+4. **Same scientific name** (genus + species) under another local name: one
+   fish can have several local names, so this is only a hint to merge.
+
+**Scientific names decide**: when both fish have a scientific name and the
+**genus** (first word) differs, they are different fish. They are not
+warned about and not listed in "Duplicate names", however alike the local
+names look. So adding scientific names makes the check more accurate.
+
+---
+
+## 5c. Speed of the Fish Species page (server)
+
+**What the server log showed (PythonAnywhere, 28 Dec 2026):** the free plan
+runs the backend as **one process with one worker**, so it answers one
+request at a time and the others wait in line. The fish list itself takes
+about 0.1 s, but it waited behind the "Duplicate names" check, which took
+3–16 s, and behind pandas loading after each Reload (12 s start-up).
+
+**Fixes:**
+- **Duplicate names is faster** (`similar_pairs()` in `species_tools.py`):
+  each spelling is worked out once, and pairs that cannot reach 86% are
+  skipped with two quick upper bounds before the full comparison. The result
+  is the same, about 7× faster.
+- **Saved results** (`_catalog_cached()` in `views.py`): the "Not fish" and
+  "Duplicate names" results are kept in memory and reused until a fish or a
+  price changes. The fingerprint is: number of fish + last fish change +
+  number of prices + last price change.
+- **The checks wait for the fish list** (`NonFishItems.jsx`,
+  `SimilarFishNames.jsx`), so they no longer get ahead of it in line, and they
+  load once instead of twice.
+- **Faster restarts:** the forecasting libraries (pandas, numpy, statsmodels)
+  load only when a forecast or a price explanation is opened, not at start-up.
+
+**Goal:** officers get the market information faster on a free server.
+
+---
+
+## 5d. Fish photo thumbnails
+
+**Files:** `backend/api/thumbnails.py`, the `photo` view in `backend/api/views.py`
+(`?size=thumb`), `src/components/FishPhoto.jsx` (`FishThumb`), command
+`make_fish_thumbnails`.
+
+Tables, pickers and the public price board show a fish photo at only
+28–64 pixels, but the full photos are often 300–500 KB PNG screenshots. The
+server has a single worker, so every full photo it sends makes other requests
+wait. A **thumbnail** is the same picture made small:
+
+- longest side **128 px** (sharp at 64 px on HD screens, 2 × 64);
+- **WebP**, quality 80 (JPEG if WebP isn't available);
+- the whole fish stays visible (shrunk to fit, not cropped).
+
+Result with 6 real photos from the server: **2,201 KB → 25 KB**, about 90×
+smaller. The original photo is never changed, and the fish profile still
+shows it in full.
+
+A thumbnail is made the first time it is asked for and saved in
+`species/thumbs/`, so it is made only once. Its file name includes a
+fingerprint of the photo (file name + size), so a new photo gets a new
+thumbnail and the old one is deleted. If a photo can't be read, the full
+photo is sent instead.
+
+**Goal:** the price board and the officers' pages load faster, even on
+slow mobile data → better market information.
 
 ---
 

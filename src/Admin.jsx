@@ -624,9 +624,12 @@ useEffect(() => {
 
   /* ---------- HELPERS ---------- */
 
+  // NOTE: long messages stay longer: about 60 ms per letter, from 2.6 s up to 9 s.
+  const toastTimer = useRef(null);
   const notify = (message) => {
     setToast(message);
-    setTimeout(() => setToast(""), 2600);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), Math.min(9000, Math.max(2600, String(message).length * 60)));
   };
 
   // Menu sections; only closely related pages share one item as tabs.
