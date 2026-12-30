@@ -1462,7 +1462,7 @@ function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, rec
           <div className="form-group"><label>{t("Latest Published LGU Price per KG")}</label>
             <div className="locked-field">{unit === null ? t("Not available") : peso(unit)} {unit !== null && <span className="badge success">{t("Published")}</span>}</div>
             {unit !== null && <p style={{ marginTop: 8, fontSize: 13, color: "#64748b" }}>Municipality: {municipality} · Recorded: {String(latest.recorded_date).slice(0, 10)}</p>}
-            {!loading && !error && municipality && unit === null && <p style={{ marginTop: 8, fontSize: 13, color: "#9a3412" }}>{t("No published price for {fish} in {place}. Try another species or municipality.", { fish: speciesName, place: municipality })}</p>}
+            {!loading && !error && municipality && unit === null && <p style={{ marginTop: 8, fontSize: 13, color: "#9a3412" }}>{t("No published price for {fish} in {place}. Try another species or municipality.", { fish: speciesName, place: municipality })} {t("No LGU price yet? The Profit Helper can compute a fair price from your own costs.")}</p>}
           </div>
         </div>
         <div className="config-card">
@@ -1780,6 +1780,13 @@ function LiveVendorDashboard({ records, loading, error, municipality, onMunicipa
               </span>
             </button>
           ))}
+        </div>
+      )}
+      {/* NOTE: a fish without an LGU price can still be priced: cost per kg x (1 + fair markup). */}
+      {!loading && !error && myFishRows.some(({ price }) => !price) && (
+        <div className="no-price-help">
+          <p>{t("No LGU price yet? The Profit Helper can compute a fair price from your own costs.")}</p>
+          <button type="button" className="primary-btn" onClick={() => goTo("Profit Helper")}>{t("Compute my price")}</button>
         </div>
       )}
     </div>

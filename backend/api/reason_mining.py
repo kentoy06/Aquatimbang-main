@@ -25,7 +25,16 @@ Vendor suggestion analytics: reason clustering and the recommended price.
    150 vendors 50%, 200 or more 70%.
        weight = min(MAX, MIN + (MAX - MIN) x (vendors - minimum) / minimum)
        recommended = (1 - weight) x history_median + weight x vendor_median
-   Otherwise the history alone is used. The LGU reviews the recommendation
+   Otherwise the history alone is used.
+   NOTE (where the price comes from, `price_from`), first one that applies:
+     "history+vendors"  history and enough agreeing vendors (formula above)
+     "history"          no or too few vendors: history_median
+     "vendors"          no history, enough agreeing vendors: vendor_median
+     "vendors_check"    no history, only a few vendors: vendor_median, shown
+                        for the LGU to check; never published automatically
+     "none"             nothing yet: the LGU enters the price it sees at the
+                        market (canvass) or imports the DVMF price records
+   So prices do not depend on vendors using the system. The LGU reviews the recommendation
    and publishes it.
 """
 
@@ -292,14 +301,25 @@ def recommend_price(fish, municipality, market=None, today=None):
 
     weight = vendor_weight(len(agreeing), min_vendors) if agree else 0.0
     if history_median is None:
-        recommended = vendor_median if agree else None
+        # Few vendors and no history: their median is shown for the LGU to
+        # check. Weight stays 0, so auto_publish() never publishes it.
+        recommended = vendor_median
         weight = 1.0 if agree else 0.0
     else:
         recommended = round((1 - weight) * history_median + weight * vendor_median, 2) if agree else history_median
 
+    if history_median is None:
+        price_from = "vendors" if agree else "vendors_check" if items else "none"
+    else:
+        price_from = "history+vendors" if agree else "history"
+
     pct = lambda x: f"{round(x * 100)}%"
-    if recommended is None:
-        basis = "No price history and not enough agreeing vendor suggestions yet."
+    if price_from == "none":
+        basis = ("No price history and no vendor suggestions yet. Enter the price seen at the market, "
+                 "or import the DVMF price records.")
+    elif price_from == "vendors_check":
+        basis = (f"No price history yet. This is the median price suggested by {vendors} vendor{'s' if vendors != 1 else ''}. "
+                 f"Check it at the market before publishing.")
     elif not items:
         basis = f"No vendor suggestions in the last {SUGGESTION_DAYS} days; based on the price history only."
     elif not agree:
@@ -333,7 +353,10 @@ def recommend_price(fish, municipality, market=None, today=None):
         "clusters": clusters,
         "agreement": round(share, 3),
         "agreeing_vendors": len(agreeing),
-        "agreeing_ids": agreeing_ids if agree else [],
+        "agreeing_ids": agreeing_ids if agree or price_from == "vendors_check" else [],
+        "price_from": price_from,
+        # Days since the last published price, so an old price is not mistaken for a current one.
+        "history_age_days": (today - history[0].recorded_date).days if history else None,
         # Who suggested, for the LGU (each vendor's latest suggestion).
         "suggesters": [
             {"id": i["id"], "vendor": i["vendor"], "price": i["price"], "category": i["category"],

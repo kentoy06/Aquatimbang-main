@@ -3918,3 +3918,53 @@ class AutoMergeNamesTests(TestCase):
         FishSpecies.objects.create(name="Bolinao", aliases=["Dilis"])
         call_command("load_fish_species", stdout=StringIO())
         self.assertNotIn("Dilis", self.names())
+
+
+class PriceWithoutVendorsTests(TestCase):
+    """NOTE: where the price comes from when there is no history or only a few vendors."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+
+    def rows(self):
+        officer = getattr(self, "officer", None)
+        if officer is None:
+            officer = self.officer = self.make("canvasser", Role.objects.get_or_create(name="LGU Officer")[0])
+        data = self.api(officer).get("/api/price-recommendations/").data["results"]
+        return next(r for r in data if r["fish_id"] == self.fish.pk)
+
+    def suggest(self, vendor, price):
+        from .models import VendorPriceSuggestion
+        return VendorPriceSuggestion.objects.create(vendor=vendor, fish_species=self.fish, municipality=self.cebu,
+                                                    suggested_price=Decimal(price), reason_category="fuel_price")
+
+    def test_each_source_in_order(self):
+        from .reason_mining import auto_publish
+        row = self.rows()
+        self.assertEqual((row["price_from"], row["recommended_price"]), ("none", None))
+        self.suggest(self.vendors[0], "240")
+        self.suggest(self.vendors[1], "250")
+        row = self.rows()
+        self.assertEqual((row["price_from"], row["recommended_price"], row["vendor_weight"]), ("vendors_check", 245.0, 0.0))
+        self.assertEqual({s["price"] for s in row["suggesters"]}, {240.0, 250.0})
+        self.assertEqual(auto_publish(self.fish, self.cebu), "")  # a few vendors never publish by themselves
+        PriceRecord.objects.create(fish_species=self.fish, municipality=self.cebu, price_per_kg=Decimal("200"),
+                                   recorded_date=timezone.localdate() - _timedelta(days=20), status="published")
+        row = self.rows()
+        self.assertEqual((row["price_from"], row["recommended_price"], row["history_age_days"]), ("history", 200.0, 20))
+
+    def test_lgu_enters_a_first_price_from_the_market(self):
+        self.rows()
+        url, body = "/api/price-recommendations/publish/", {"fish_species": self.fish.pk}
+        self.assertEqual(self.api(self.officer).post(url, body, format="json").status_code, 400)
+        done = self.api(self.officer).post(url, {**body, "price_per_kg": "180", "reason_category": "market_canvass",
+                                                 "reason": "Five stalls at Pasil sold it at 175 to 185 today."}, format="json")
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertIn("Entered by the LGU at ₱180", PriceRecord.objects.get(pk=done.data["id"]).remarks)
+
+    def test_vendor_management_sends_the_profile(self):
+        from .models import FishVendorVerification
+        self.rows()
+        check = FishVendorVerification.objects.create(profile=self.vendors[0].aquatimbang_profile, market_name="Pasil", stall_number="7")
+        check.species_sold.add(self.fish)
+        row = next(v for v in self.api(self.officer).get("/api/auth/fisherfolk/").data if v["id"] == self.vendors[0].pk)
+        self.assertEqual((row["has_photo"], row["has_stall_photo"], row["species_sold"]), (False, False, ["Alumahan"]))

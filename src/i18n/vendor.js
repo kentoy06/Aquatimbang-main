@@ -51,6 +51,11 @@ const PHRASES = {
     "Pinakabagong opisyal na presyo ng mga isdang tinda mo. Pindutin ang isda para makita ang larawan nito.",
     "Pinakabag-ong opisyal nga presyo sa mga isda nga imong gibaligya. Pindota ang isda aron makita ang hulagway niini.",
   ],
+  "No LGU price yet? The Profit Helper can compute a fair price from your own costs.": [
+    "Wala pang presyo ng LGU? Kayang kuwentahin ng Profit Helper ang patas na presyo mula sa sarili mong gastos.",
+    "Wala pay presyo sa LGU? Ang Profit Helper makakuwenta og patas nga presyo gikan sa imong kaugalingong gasto.",
+  ],
+  "Compute my price": ["Kuwentahin ang presyo ko", "Kuwentaha ang akong presyo"],
   "No published price yet": ["Wala pang opisyal na presyo", "Wala pay opisyal nga presyo"],
   "You have not chosen the fish you sell. Add them in My Profile.": [
     "Hindi mo pa napipili ang mga isdang tinda mo. Idagdag ito sa Aking Profile.",
