@@ -1,4 +1,5 @@
 import { BrandMark } from "./components/BrandLogo.jsx";
+import CostDetails from "./components/CostDetails.jsx";
 import SettingsButton from "./components/DisplaySettings.jsx";
 import Icon from "./components/Icon.jsx";
 import { LANGUAGES, useLanguageSetting } from "./i18n/vendor.js";
@@ -3886,6 +3887,7 @@ function FisherfolkSuggestions({ suggestions, error }) {
                   <td>
                     {s.reason || "—"}
                     {s.comment && <small className="muted-text" style={{ display: "block" }}>"{s.comment}"</small>}
+                    <CostDetails details={s.costDetails} price={s.suggestedPrice} />
                   </td>
                   <td><span className={`badge ${statusClass(s.status)}`}>{s.status}</span></td>
                 </tr>

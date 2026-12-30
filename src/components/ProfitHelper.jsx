@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { API_BASE_URL } from "../api/config.js";
+import Icon from "./Icon.jsx";
 import { CONDITIONS } from "./fishConditions.js";
+import { CostTable, reasonWhy } from "./CostDetails.jsx";
+import { SUGGESTION_REASONS } from "../api/suggestionReasons.js";
+import { previewSuggestionFromCosts, submitSuggestionFromCosts } from "../api/vendorSuggestions.js";
 
 const peso = (n) =>
   n === null || n === undefined || !Number.isFinite(n)
@@ -37,8 +41,11 @@ const DEFAULT_MARKUP = { fair: 20, high: 30, basis: "" };
  *   (fish + ice + transport + stall + ...) plus a fair markup set by the
  *   Administrator (default 20%), capped at the LGU price for selling.
  * - Transparency: every number is shown (cost per kg, markup %, where the
- *   money goes), and "Use ... as my suggested price" sends the price to the
+ *   money goes), and "Make this your suggested price?" sends the price to the
  *   LGU WITH the cost breakdown, so the LGU sees why the vendor asks for it.
+ * - Less work: the usual costs are filled in from the last batch, and the
+ *   price, reason and explanation are made by the system. The vendor types
+ *   the kilos and buying price, then presses one button.
  * - Market information: the 7-day SARIMAX forecast (backend/api/forecasting.py)
  *   tells the vendor whether prices are expected to rise or fall.
  * Markup vs margin: a 20% markup on cost is a 16.7% margin on sales.
@@ -157,15 +164,112 @@ function useOutlook(speciesId, municipalityId, enabled) {
 }
 
 /**
+ * NOTE: "Make this your suggested price?" The server recomputes the price from
+ * the vendor's costs and picks the reason from its records (storm, closed
+ * season, fuel price; backend/api/cost_suggestion.py). Nothing is sent until
+ * the vendor presses the button.
+ */
+function MakeSuggestedPrice({ t, inputs, onSent, onEdit, onOpenSuggestions }) {
+  const key = JSON.stringify(inputs);
+  const [preview, setPreview] = useState({ key: "", data: null, error: "" });
+  const [chosenReason, setChosenReason] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState({ key: "", price: 0 });
+  const [retry, setRetry] = useState(0);
+
+  // Wait until the vendor stops typing (half a second), then ask the server.
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      previewSuggestionFromCosts(JSON.parse(key))
+        .then((data) => { if (!cancelled) setPreview({ key, data, error: "" }); })
+        .catch((err) => { if (!cancelled) setPreview({ key, data: null, error: err.message }); });
+    }, 500);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [key, retry]);
+
+  if (sent.key === key) {
+    return (
+      <div className="make-price sent" role="status">
+        <b>✅ {t("Sent: {price}/kg is now your suggested price.", { price: peso(sent.price) })}</b>
+        <p>{t("The LGU sees your costs with it. You can still edit or withdraw it until the LGU reviews it.")}</p>
+        <button type="button" className="secondary-btn" onClick={onOpenSuggestions}>{t("My Suggested Prices")}</button>
+      </div>
+    );
+  }
+
+  const current = preview.key === key ? preview : null;
+  if (!current?.data) {
+    return (
+      <div className="make-price" aria-live="polite">
+        <b>{t("Make this your suggested price?")}</b>
+        <p>{current?.error || t("Preparing your price…")}</p>
+        {current?.error && <button type="button" className="secondary-btn" onClick={() => { setPreview({ key: "", data: null, error: "" }); setRetry((n) => n + 1); }}>{t("Try again")}</button>}
+      </div>
+    );
+  }
+
+  const { price, details, reason, municipality } = current.data;
+  const category = chosenReason || reason.category;
+  const send = async () => {
+    if (sending) return;
+    setSending(true);
+    setError("");
+    try {
+      const saved = await submitSuggestionFromCosts(inputs, price, category);
+      setSent({ key, price });
+      onSent(saved);
+    } catch (err) {
+      setError(err.message);
+      setRetry((n) => n + 1);  // show the newest price if it changed
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="make-price">
+      <b>{t("Make this your suggested price?")}</b>
+      <strong className="make-price-amount">{peso(price)}<small>/kg</small></strong>
+      <p>{t("Sent to the LGU of {place} with this computation:", { place: municipality })}</p>
+      <CostTable details={details} t={t} />
+      <label htmlFor="ph-reason">{t("Reason for this price")}</label>
+      <select id="ph-reason" value={category} onChange={(e) => setChosenReason(e.target.value)} disabled={sending}>
+        {/* "Other" needs an explanation, so it stays in the full form. */}
+        {SUGGESTION_REASONS.filter(([value]) => value !== "other").map(([value, label]) => <option key={value} value={value}>{t(label)}</option>)}
+      </select>
+      {category === reason.category && <small className="profit-hint">{t("Picked for you: {why}.", { why: reasonWhy(reason, t) })}</small>}
+      {error && <div className="error-box" role="alert">{t(error)}</div>}
+      <div className="make-price-buttons">
+        <button type="button" className="primary-btn" onClick={send} disabled={sending}>
+          {sending ? t("Submitting...") : t("Yes, make it my suggested price")}
+        </button>
+        <button type="button" className="secondary-btn" onClick={() => onEdit(category)} disabled={sending}>{t("Change it first")}</button>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Profit Helper: a tab of the Fair Price Calculator. The vendor enters what
  * they paid at the fish port, and it suggests a selling price within the LGU
  * price, shows the expected profit, and gives a buying tip from the forecast.
  */
-export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice, onSuggestPrice, leftoverVersion = 0 }) {
+export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice, onSuggestPrice, onSuggestionSent, onOpenSuggestions, lastBatch = null, leftoverVersion = 0 }) {
   const [boughtKg, setBoughtKg] = useState("");
   const [buyPerKg, setBuyPerKg] = useState("");
-  const [costs, setCosts] = useState(NO_COSTS);
-  const [otherNote, setOtherNote] = useState("");
+  // NOTE: ice, transport, stall rent, etc. are usually the same every day, so
+  // they start with the amounts of the vendor's last batch (`lastBatch`, the
+  // costs saved with their latest suggested price) until the vendor types.
+  const [typedCosts, setTypedCosts] = useState(null);
+  const [typedNote, setTypedNote] = useState(null);
+  const usualCosts = lastBatch
+    ? { ...NO_COSTS, ...Object.fromEntries(Object.entries(lastBatch.costs || {}).map(([k, v]) => [k, String(v)])) }
+    : NO_COSTS;
+  const costs = typedCosts ?? usualCosts;
+  const otherNote = typedNote ?? lastBatch?.other_note ?? "";
+  const filledFromLast = typedCosts === null && Object.keys(lastBatch?.costs || {}).length > 0;
   const [condition, setCondition] = useState("fresh");
   // NOTE: no longer typed by the vendor; computed from the condition and
   // past end-of-day records (see useExpectedUnsold above).
@@ -215,14 +319,12 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
   const losing = result && result.profit < 0;
   const lguCoversCost = result && lguPrice && result.breakEven !== null && result.breakEven <= lguPrice;
 
-  // "Use this as my suggested price": the vendor's cost per kg + the fair
-  // markup (NOT capped at the LGU price, because the point is to tell the LGU
-  // what price covers the vendor's real costs). It opens Submit Suggested
-  // Price with the price and a short cost breakdown already filled in; the
-  // vendor still picks a reason and presses Submit, so nothing is sent by
-  // itself. The LGU sees the breakdown, which makes the suggestion
-  // transparent and evidence-based instead of a guess.
-  const sendToSuggestion = () => {
+  // The price is the vendor's cost per kg + the fair markup (NOT capped at the
+  // LGU price, because the point is to tell the LGU what price covers the
+  // vendor's real costs). MakeSuggestedPrice sends it in one tap.
+  // "Change it first" opens Submit Suggested Price with everything filled in,
+  // for a vendor who wants another price or to write a comment.
+  const sendToSuggestion = (reason) => {
     if (!onSuggestPrice || !result?.fairPrice) return;
     const costs = costLines.slice(1).map((line) => `${line.label} ${peso(line.amount)}`).join(", ");
     const comment = [
@@ -231,42 +333,37 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
       values.unsoldPct > 0 ? `, ${values.unsoldPct}% expected unsold or spoiled` : "",
       `. My cost is ${peso(result.breakEven)}/kg; with a ${pct(limits.fair)} markup the fair price is ${peso(result.fairPrice)}/kg.`,
     ].join("");
-    onSuggestPrice({ speciesId, price: Number(result.fairPrice.toFixed(2)), comment });
+    onSuggestPrice({ speciesId, price: Number(result.fairPrice.toFixed(2)), comment, reason });
+  };
+  const costInputs = {
+    fish_species: Number(speciesId), kilos: values.boughtKg, buy_price: values.buyPerKg, condition,
+    costs: Object.fromEntries(Object.entries(costValues).filter(([, v]) => v > 0)),
+    other_note: costValues.other > 0 ? otherNote.trim() : "",
   };
 
-  const clear = () => { setBoughtKg(""); setBuyPerKg(""); setCosts(NO_COSTS); setOtherNote(""); setCondition("fresh"); setSellPerKg(""); };
+  const clear = () => { setBoughtKg(""); setBuyPerKg(""); setTypedCosts(NO_COSTS); setTypedNote(""); setCondition("fresh"); setSellPerKg(""); };
 
   return (
     <div className="config-card profit-helper">
-      <div className="config-header"><div className="config-icon orange">📈</div><div>
+      <div className="config-header"><div className="config-icon orange"><Icon name="calculator" /></div><div>
         <h3>{t("Your costs and profit")}</h3>
         <p>{speciesName}{municipality ? ` · ${municipality}` : ""}</p>
       </div></div>
 
       <div className="profit-layout">
         <div className="profit-inputs">
-          <div className="profit-fields">
+          {/* NOTE: the form follows the order of the vendor's day, like a
+              receipt: 1 what was bought, 2 what else was paid (one line per
+              cost, amounts in one column, then the total), 3 the selling price. */}
+          <section className="profit-step">
+            <h4><i>1</i>{t("Fish you bought")}</h4>
+            <div className="profit-fields">
             <div className="form-group"><label htmlFor="ph-kg">{t("Kilos bought")}</label>
               <div className="input-with-unit"><input id="ph-kg" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={boughtKg} onChange={(e) => setBoughtKg(e.target.value)} /><span>kg</span></div>
             </div>
             <div className="form-group"><label htmlFor="ph-buy">{t("Buying price per kg")}</label>
               <div className="input-with-unit"><input id="ph-buy" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder="0.00" value={buyPerKg} onChange={(e) => setBuyPerKg(e.target.value)} /><span>₱/kg</span></div>
             </div>
-            <fieldset className="profit-costs profit-wide">
-              <legend>{t("Other costs for this batch")} <small>({t("leave blank if none")})</small></legend>
-              <div className="profit-cost-grid">
-                {COST_ITEMS.map((c) => (
-                  <div className="form-group" key={c.key}><label htmlFor={`ph-cost-${c.key}`}>{t(c.label)}</label>
-                    <div className="input-with-unit"><input id={`ph-cost-${c.key}`} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={costs[c.key]} onChange={(e) => setCosts((prev) => ({ ...prev, [c.key]: e.target.value }))} /><span>₱</span></div>
-                  </div>
-                ))}
-                {costValues.other > 0 && (
-                  <div className="form-group"><label htmlFor="ph-cost-note">{t("What is the other cost?")}</label>
-                    <input id="ph-cost-note" type="text" maxLength={60} placeholder={t("e.g. scale fee, cleaning")} value={otherNote} onChange={(e) => setOtherNote(e.target.value)} />
-                  </div>
-                )}
-              </div>
-            </fieldset>
             <div className="form-group profit-wide"><label htmlFor="ph-condition">{t("Condition of the fish when bought")}</label>
               <select id="ph-condition" value={condition} onChange={(e) => setCondition(e.target.value)}>
                 {CONDITIONS.map((c) => <option key={c.key} value={c.key}>{t(c.label)}</option>)}
@@ -281,11 +378,38 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                 </small>
               </div>
             </div>
+            </div>
+          </section>
+
+          <section className="profit-step">
+            <h4><i>2</i>{t("Other costs for this batch")} <small>({t("leave blank if none")})</small></h4>
+            {filledFromLast && <small className="profit-hint filled-note">{t("Filled in from your last batch. Change only what is different today.")}</small>}
+            <div className="cost-lines">
+              {COST_ITEMS.map((c) => (
+                <div className="cost-line" key={c.key}>
+                  <label htmlFor={`ph-cost-${c.key}`}>{t(c.label)}</label>
+                  <div className="input-with-unit"><span>₱</span><input id={`ph-cost-${c.key}`} type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00" value={costs[c.key]} onChange={(e) => setTypedCosts({ ...costs, [c.key]: e.target.value })} /></div>
+                </div>
+              ))}
+              {costValues.other > 0 && (
+                <div className="cost-line">
+                  <label htmlFor="ph-cost-note">{t("What is the other cost?")}</label>
+                  <input id="ph-cost-note" type="text" maxLength={60} placeholder={t("e.g. scale fee, cleaning")} value={otherNote} onChange={(e) => setTypedNote(e.target.value)} />
+                </div>
+              )}
+              <div className="cost-line total"><span>{t("Total other costs")}</span><b>{costsValid ? peso(values.otherCosts) : "—"}</b></div>
+            </div>
+          </section>
+
+          <section className="profit-step">
+            <h4><i>3</i>{t("Selling price")}</h4>
+            <div className="profit-fields">
             <div className="form-group profit-wide"><label htmlFor="ph-sell">{t("Your selling price per kg")}</label>
               <div className="input-with-unit"><input id="ph-sell" type="number" inputMode="decimal" min="0.01" step="0.01" placeholder={lguPrice ? lguPrice.toFixed(2) : "0.00"} value={sellPerKg} onChange={(e) => setSellPerKg(e.target.value)} /><span>₱/kg</span></div>
               <small className="profit-hint">{lguPrice ? t("Leave blank to use the LGU price ({price}).", { price: peso(lguPrice) }) : t("No LGU price for this fish yet, so enter your own selling price.")}</small>
             </div>
-          </div>
+            </div>
+          </section>
           {errors.map((e) => <div className="error-box" key={e}>{e}</div>)}
           <button type="button" className="secondary-btn" onClick={clear}>{t("Clear")}</button>
         </div>
@@ -330,6 +454,10 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                     {rating === "loss" && t("You sell for less than your cost of {cost}/kg.", { cost: peso(result.breakEven) })}
                   </p>
                 </div>
+              )}
+
+              {onSuggestPrice && result.fairPrice > 0 && speciesId && (
+                <MakeSuggestedPrice t={t} inputs={costInputs} onSent={onSuggestionSent} onEdit={sendToSuggestion} onOpenSuggestions={onOpenSuggestions} />
               )}
 
               <div className="profit-stats">
@@ -385,19 +513,6 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
                     )}
                   </div>
                 )}
-                {onSuggestPrice && result.fairPrice > 0 && (
-                  <div className="profit-tip suggest">
-                    <b>📨 {t("Suggest a price to the LGU")}</b>
-                    <p>
-                      {lguPrice && !lguCoversCost
-                        ? t("The LGU price doesn't cover your costs. Tell the LGU: your cost {cost}/kg + {fair} markup = {price}/kg.", { cost: peso(result.breakEven), fair: pct(limits.fair), price: peso(result.fairPrice) })
-                        : t("Your cost {cost}/kg + {fair} markup = {price}/kg. Send it as your suggested price, with your costs as the explanation.", { cost: peso(result.breakEven), fair: pct(limits.fair), price: peso(result.fairPrice) })}
-                    </p>
-                    <button type="button" className="primary-btn" onClick={sendToSuggestion}>
-                      {t("Use {price} as my suggested price", { price: peso(result.fairPrice) })}
-                    </button>
-                  </div>
-                )}
                 {lguPrice && !lguCoversCost && (
                   <div className="profit-tip bad">
                     <b>⚠ {t("The LGU price doesn't cover your costs")}</b>
@@ -434,7 +549,7 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
       <p className="profit-note">
         {t("Markup limits: fair up to {fair}, too high above {high}.", { fair: pct(limits.fair), high: pct(limits.high) })}{" "}
         {limits.basis ? t("Basis: {basis}", { basis: limits.basis }) : t("These are default values set by the Administrator.")}
-        <br />{t("For planning only. Nothing here is saved or shared with the LGU.")}
+        <br />{t('Nothing is sent to the LGU until you press "Yes, make it my suggested price".')}
       </p>
     </div>
   );

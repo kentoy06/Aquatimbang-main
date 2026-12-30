@@ -547,59 +547,22 @@
   margin: 0 0 14px;
 }
 
-/* NOTE: "Remember me" is a highlighted box (blue; orange once ticked). */
-.login-page .remember-me {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 2px 0 12px;
-  padding: 12px 14px;
-  border: 2px solid #8ccfdc;
-  border-radius: 12px;
-  background: #edf9fb;
-  color: #0b2740;
-  cursor: pointer;
-  user-select: none;
+/* NOTE: "Remember me" and "Forgot password?" share one line and one size. */
+.login-options { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: 0 0 16px; }
+.login-page .login-options .remember-me { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 600; color: #344054; cursor: pointer; }
+.login-page .remember-me input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #0e7c86; cursor: pointer; }
+.login-page .login-options .forgot-link, .continue-login .forgot-link { font-size: 13px; }
+
+@media (max-width: 480px) {
+  .login-page .login-options { flex-wrap: nowrap; gap: 6px; }
+  .login-page .login-options .remember-me { gap: 6px; font-size: 12px; }
+  .login-page .login-options .forgot-link { font-size: 12px; text-align: right; }
 }
 
-.login-page .remember-me:hover {
-  border-color: #17698f;
-}
-
-.login-page .remember-me.on {
-  border-color: #ff7a1a;
-  background: #fff5ec;
-}
-
-.login-page .remember-me strong {
-  display: block;
-  font-size: 15px;
-}
-
-.login-page .remember-me small {
-  display: block;
-  margin-top: 2px;
-  font-size: 12.5px;
-  color: #475467;
-}
-
-.login-page .remember-me input {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  accent-color: #e8650a;
-  cursor: pointer;
-}
-
-.remembered-note {
-  margin-bottom: 14px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #ecfdf3;
-  color: #05603a;
-  font-size: 14px;
-}
+/* "Continue as (name)" on a remembered device */
+.continue-login { display: grid; gap: 12px; justify-items: center; margin-bottom: 18px; }
+.continue-login small { font-size: 13px; color: #475467; }
+.continue-login .login-error { width: 100%; margin: 0; }
 
 .forgot-link {
   border: none;

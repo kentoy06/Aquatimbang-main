@@ -63,6 +63,8 @@ export function normalizeSuggestion(item) {
     comment: item.comment || "",
     reasonCategory: item.reason_category || "",
     reason: item.reason_display || "",
+    // The Profit Helper's computation, when the price came from there.
+    costDetails: item.cost_details || null,
     status: STATUS_LABELS[item.status] || item.status,
     lguFeedback: item.lgu_feedback || "",
     date: item.created_at
@@ -102,6 +104,20 @@ export async function createVendorSuggestion(data) {
     body: JSON.stringify(payload),
   });
 
+  return normalizeSuggestion(result);
+}
+
+// NOTE: Profit Helper -> suggested price. `inputs` is what the vendor typed;
+// the server computes the price and picks the reason. Preview saves nothing.
+export async function previewSuggestionFromCosts(inputs) {
+  return apiRequest("/vendor-suggestions/from-costs/", { method: "POST", body: JSON.stringify({ ...inputs, preview: true }) });
+}
+
+export async function submitSuggestionFromCosts(inputs, expectedPrice, reasonCategory) {
+  const result = await apiRequest("/vendor-suggestions/from-costs/", {
+    method: "POST",
+    body: JSON.stringify({ ...inputs, expected_price: expectedPrice, reason_category: reasonCategory }),
+  });
   return normalizeSuggestion(result);
 }
 

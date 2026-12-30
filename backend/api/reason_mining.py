@@ -71,6 +71,7 @@ CATEGORY_TOKEN = {
     "closed_season": "closedseason",
     "quality_size": "quality",
     "oversupply": "oversupply",
+    "own_costs": "owncosts",
     "other": "",
 }
 
@@ -83,6 +84,7 @@ TOKEN_LABEL = {
     "closedseason": "closed season",
     "quality": "size / quality",
     "oversupply": "oversupply",
+    "owncosts": "own costs",
     "high": "price is high",
     "low": "price is low",
 }
@@ -267,6 +269,7 @@ def recommend_price(fish, municipality, market=None, today=None):
 
     suggestions = latest_suggestions(fish, municipality, today)
     items = [{"id": s.pk, "category": s.reason_category, "comment": s.comment, "price": float(s.suggested_price),
+              "cost_details": s.cost_details,
               "vendor": vendor_name(s.vendor), "suggested_at": s.created_at.isoformat()} for s in suggestions]
     clusters = cluster_reasons(items)
     vendors = len(items)
@@ -335,6 +338,7 @@ def recommend_price(fish, municipality, market=None, today=None):
         "suggesters": [
             {"id": i["id"], "vendor": i["vendor"], "price": i["price"], "category": i["category"],
              "reason": dict(_reason_labels()).get(i["category"], "Other"), "comment": i["comment"],
+             "cost_details": i.get("cost_details"),
              "agrees": agree and i["id"] in agreeing_ids, "suggested_at": i["suggested_at"]}
             for i in sorted(items, key=lambda x: x["vendor"].lower())
         ],

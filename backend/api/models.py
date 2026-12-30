@@ -922,6 +922,7 @@ class VendorPriceSuggestion(models.Model):
     REASON_CLOSED_SEASON = "closed_season"
     REASON_QUALITY = "quality_size"
     REASON_OVERSUPPLY = "oversupply"
+    REASON_OWN_COSTS = "own_costs"
     REASON_OTHER = "other"
     REASON_CHOICES = [
         (REASON_FUEL, "Higher fuel (diesel) price"),
@@ -932,6 +933,7 @@ class VendorPriceSuggestion(models.Model):
         (REASON_CLOSED_SEASON, "Closed fishing season"),
         (REASON_QUALITY, "Size or quality of the fish"),
         (REASON_OVERSUPPLY, "Too much supply, fish not selling"),
+        (REASON_OWN_COSTS, "My actual costs (fish, ice, transport)"),
         (REASON_OTHER, "Other reason"),
     ]
     reason_category = models.CharField(max_length=20, choices=REASON_CHOICES, default=REASON_OTHER)
@@ -940,6 +942,10 @@ class VendorPriceSuggestion(models.Model):
         decimal_places=2,
     )
     comment = models.TextField(blank=True)
+    # NOTE: filled in when the price came from the Profit Helper: kilos,
+    # buying price, each cost, cost per kg, markup % and the resulting price,
+    # computed by the server (cost_suggestion.py). Empty for typed prices.
+    cost_details = models.JSONField(null=True, blank=True)
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
@@ -1182,6 +1188,23 @@ class LoginLockout(models.Model):
 
     def __str__(self):
         return f"{self.username}: {self.failed_attempts} failed"
+
+
+class RememberedDevice(models.Model):
+    """
+    NOTE: "Remember me for 7 days". One row per phone or computer where the
+    user ticked the box. The device keeps a long random key; only its SHA-256
+    hash is stored here, so the database alone cannot be used to log in.
+    See remember_device.py.
+    """
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="remembered_devices")
+    key_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+
+    def __str__(self):
+        return f"{self.user.username} until {self.expires_at}"
 
 
 class TokenActivity(models.Model):

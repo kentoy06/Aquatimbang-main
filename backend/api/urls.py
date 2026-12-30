@@ -12,6 +12,7 @@ from .views import (
     MunicipalityViewSet,
     PriceRecordViewSet,
     health_check,
+    remembered_login,
     public_summary,
     public_fish_profile,
     price_check,
@@ -307,6 +308,7 @@ urlpatterns = [
     ),
 
     # Open pages report that the user is still here (Online / Offline).
+    path("auth/remembered-login/", remembered_login, name="remembered-login"),
     path("auth/heartbeat/", presence_heartbeat, name="presence-heartbeat"),
 
     # Read and cleared notifications, remembered on every device.

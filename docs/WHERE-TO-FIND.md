@@ -22,10 +22,10 @@ Website: https://aquatimbang.pages.dev
 ## 👥 Every account (Fish Vendor, LGU Officer, Administrator)
 
 **Login form:**
-- **Remember me for 7 days** highlighted box: the username fills in by itself next time (and the password, if you let the browser save it)
+- **Remember me for 7 days** (beside Forgot password?): next time press **Continue as (your name)**, no password needed
 
 **⚙ Settings** (very bottom of the side menu, under Logout):
-- Dark theme (includes high contrast, stays on after logging out), Text size (Normal / Large / Extra large), High contrast, Reset to default
+- Dark theme (turns on high contrast by itself, stays on after logging out), High contrast right below it, Text size (Normal / Large / Extra large), Reset to default
 
 **My Profile / Admin Profile** (side menu):
 - Completion shown as a circle with the percentage
@@ -48,16 +48,19 @@ Website: https://aquatimbang.pages.dev
 - **Fair Price Calculator**: weight × latest official price, and your saved calculations
 - **Submit Suggested Price**: the form, a large fish photo, and a **Price guide**
   (lowest, average, highest official price in the last 30 days). It comes
-  pre-filled when "Use ₱… as my suggested price" is pressed in the Profit Helper.
+  pre-filled when "Change it first" is pressed in the Profit Helper.
 - **Profit Helper**:
+  - The form has three steps: 1 Fish you bought, 2 Other costs (with their total), 3 Selling price
   - Itemized costs: ice, transport, stall rent, helper, bags, electricity, other
   - Markup badge: ✅ Fair / ⚠ High / ⛔ Too high
   - The formula under every result, and "📐 How these numbers are calculated"
   - "Condition of the fish when bought": the expected unsold % is calculated from it
-  - "Where your money goes" breakdown, "Use this price", "Use ₱… as my suggested price"
+  - Your usual costs are filled in from your last batch
+  - **"Make this your suggested price?"** box: price, all costs, markup and a reason picked for you. Press **Yes, make it my suggested price** to send it, or **Change it first** to edit
+  - "Where your money goes" breakdown, "Use this price"
   - **End-of-day record** card: kilos bought, kilos left, condition
 
-**My Suggested Prices** (side menu, under SUGGESTIONS): your history, and the Community Average tab
+**My Suggested Prices** (side menu, under SUGGESTIONS): your history ("See the costs" opens the computation), and the Community Average tab
 
 **My Profile** (side menu) → **Fish I Sell**: chosen fish as picture cards; add or remove with the searchable dropdown
 
@@ -67,6 +70,10 @@ Website: https://aquatimbang.pages.dev
 ---
 
 ## 🏛 LGU Officer account
+
+**Price Recommendations** (side menu, under LGU OFFICER):
+- **Why?** beside a fish → "See the costs": the computation behind a price sent from the Profit Helper
+  (Administrator: **Vendor Suggestions**, in the Reason column)
 
 **Fish Species Management** (side menu, under LGU OFFICER):
 - Table of registered fish with Edit, Activate/Deactivate and Remove

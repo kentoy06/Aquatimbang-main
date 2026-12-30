@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import CostDetails from "./CostDetails.jsx";
 import { createPortal } from "react-dom";
 import { apiUrl, authHeaders } from "../api/config.js";
 import { askConfirm } from "./ConfirmDialog.jsx";
@@ -219,7 +220,8 @@ export default function PriceRecommendations({ notify }) {
                           <td><strong>{s.vendor}</strong></td>
                           <td>{peso(s.price)}</td>
                           <td>{s.reason}</td>
-                          <td>{s.comment ? `"${s.comment}"` : <span className="muted-text">—</span>}</td>
+                          <td>{s.comment ? `"${s.comment}"` : !s.cost_details && <span className="muted-text">—</span>}
+                            <CostDetails details={s.cost_details} price={s.price} /></td>
                           <td className="nowrap">{suggestedOn(s.suggested_at)}</td>
                           <td>{s.agrees ? <span className="badge success">Agrees</span> : <span className="muted-text">No</span>}</td>
                         </tr>

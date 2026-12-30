@@ -39,7 +39,7 @@ export function installSessionGuard() {
   window.fetch = async (input, init) => {
     const response = await originalFetch(input, init);
     const url = typeof input === "string" ? input : input?.url || "";
-    const isAuthRequest = /\/auth\/(login|register|logout)\//.test(url);
+    const isAuthRequest = /\/auth\/(login|register|logout|remembered-login)\//.test(url);
     if (response.status === 401 && url.startsWith(API_BASE_URL) && !isAuthRequest) {
       if (localStorage.getItem("authToken")) {
         // The server no longer accepts the saved login (expired or ended elsewhere).
