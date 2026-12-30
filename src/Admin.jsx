@@ -36,6 +36,7 @@ import { AnnouncementsManager } from "./components/Announcements.jsx";
 import PagedTable from "./components/PagedTable.jsx";
 import FishNameField from "./components/FishNameField.jsx";
 import SimilarFishNames from "./components/SimilarFishNames.jsx";
+import { fishMergeNotifications, useFishMerges } from "./api/fishMerges.js";
 import NonFishItems from "./components/NonFishItems.jsx";
 import SpeciesFilterBar, { sortSpecies } from "./components/SpeciesFilterBar.jsx";
 import { OtherNamesField, splitNames } from "./components/FishNameField.jsx";
@@ -678,9 +679,10 @@ useEffect(() => {
     },
   ];
 
+  const fishMerges = useFishMerges(species.length > 0, species.length);
   const notifications = useMemo(
-    () => buildNotifications(users, priceRecords, species, municipalities, suggestions),
-    [users, priceRecords, species, municipalities, suggestions],
+    () => [...buildNotifications(users, priceRecords, species, municipalities, suggestions), ...fishMergeNotifications(fishMerges, "Fish Species")],
+    [users, priceRecords, species, municipalities, suggestions, fishMerges],
   );
   // Seen / dismissed notifications are remembered per user on this device.
   const { dismissed: dismissedNotifs, setDismissed: setDismissedNotifs, seen: seenNotifs, markSeen: markNotifsSeen, unread: unreadNotifs } = useNotificationState(notifications);
@@ -3261,6 +3263,22 @@ function SystemConfiguration({ notify }) {
     }
   };
 
+  // NOTE: Automatic merging of double fish names (backend/api/fish_merge.py):
+  // an on/off switch that saves as soon as it is pressed.
+  const [savingMerge, setSavingMerge] = useState(false);
+  const saveMergeSwitch = async (on) => {
+    setSavingMerge(true);
+    try {
+      const data = await sendJson("/system-settings/", "PATCH", { auto_merge_names_enabled: on });
+      setSaved(data);
+      notify(on ? "Saved. Clear double fish names are merged automatically." : "Saved. Double fish names now wait for a person to merge them.");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      setSavingMerge(false);
+    }
+  };
+
   const saveMarkup = async () => {
     setSavingMarkup(true);
     setErrors({});
@@ -3584,6 +3602,29 @@ function SystemConfiguration({ notify }) {
               <button className="primary-btn full-btn" style={{ marginTop: 14 }} onClick={saveSpoil} disabled={savingSpoil || !spoilChanged}>
                 {savingSpoil ? "Saving…" : "Save"}
               </button>
+            </>
+          )}
+        </div>
+
+        <div className="config-card">
+          <div className="config-header">
+            <div className="config-icon green"><Icon name="merge" size={20} /></div>
+            <div>
+              <h3>Automatic Fish Names</h3>
+              <p>Merges two spellings of one fish, e.g. Andohaw into Anduhaw</p>
+            </div>
+          </div>
+          {saved && (
+            <>
+              <div className="toggle-row">
+                <div><strong>Merge clear double names</strong><p>Unclear pairs always wait for a person.</p></div>
+                <label className="switch"><input type="checkbox" aria-label="Merge clear double names" checked={!!saved.auto_merge_names_enabled} disabled={savingMerge}
+                  onChange={(e) => saveMergeSwitch(e.target.checked)} /><span className="slider"></span></label>
+              </div>
+              <div className="info-box">
+                Merged only when the spelling matches, the scientific names do not disagree, prices are at least <b>75%</b> alike,
+                and the two were never priced on the same day. See or undo merges in <b>Fish Species → Duplicate names → Merged names</b>.
+              </div>
             </>
           )}
         </div>

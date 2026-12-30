@@ -7,6 +7,7 @@ import PageTabs, { firstPage, isActiveItem } from "./components/PageTabs.jsx";
 import FishNameField from "./components/FishNameField.jsx";
 import PriceRecommendations from "./components/PriceRecommendations.jsx";
 import SimilarFishNames from "./components/SimilarFishNames.jsx";
+import { fishMergeNotifications, useFishMerges } from "./api/fishMerges.js";
 import NonFishItems from "./components/NonFishItems.jsx";
 import SpeciesFilterBar, { sortSpecies } from "./components/SpeciesFilterBar.jsx";
 import { OtherNamesField, splitNames } from "./components/FishNameField.jsx";
@@ -406,9 +407,10 @@ useEffect(() => {
 
   const { announcements } = useAnnouncements(0, { live: true });
   // NOTE: worked out only when the data changes (useMemo), not on every screen update.
+  const fishMerges = useFishMerges(!pricesLoading, activePage);
   const notifications = useMemo(
-    () => buildLguNotifications(suggestions, priceRecords, fisherfolk, announcements),
-    [suggestions, priceRecords, fisherfolk, announcements],
+    () => [...buildLguNotifications(suggestions, priceRecords, fisherfolk, announcements), ...fishMergeNotifications(fishMerges, "Fish Species Management")],
+    [suggestions, priceRecords, fisherfolk, announcements, fishMerges],
   );
   // Seen / dismissed notifications are remembered per user on this device.
   const { dismissed: dismissedNotifs, setDismissed: setDismissedNotifs, seen: seenNotifs, markSeen: markNotifsSeen, unread: unread } = useNotificationState(notifications);

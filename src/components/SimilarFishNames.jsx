@@ -22,6 +22,12 @@ import { CheckCard, CheckModal, FishPicker, toFish } from "./CatalogCheck.jsx";
  *    "Merge all very likely" merges only pairs whose common names match too.
  *  - Merge any two fish: for a duplicate the system did not suggest. The
  *    officer picks the fish to merge away and the fish to keep.
+ *  - Merged names: the latest merges, by the system or by a person, each
+ *    with an Undo button.
+ * NOTE (automatic): clear pairs are merged by the server when an officer
+ * logs in and after an import (rules at the top of backend/api/fish_merge.py),
+ * so only the unclear pairs are listed here. After Undo, the system never
+ * merges or suggests that pair again.
  * Merging moves every price of one fish to the other, and the old spelling is
  * kept as another name, so later imports with that spelling match the kept fish.
  *
@@ -53,6 +59,8 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
   const [into, setInto] = useState(null);
   const [counts, setCounts] = useState({});
   const [reason, setReason] = useState("");
+  // Latest merges with Undo: { automatic_on, merges: [...] }.
+  const [history, setHistory] = useState({ merges: [] });
   const PER_PAGE = 6;
   const fish = useMemo(() => species.map(toFish), [species]);
   const byId = useMemo(() => Object.fromEntries(fish.map((s) => [String(s.id), s])), [fish]);
@@ -60,6 +68,9 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
   const load = () => {
     call("/fish-species/similar-names/")
       .then((rows) => setPairs(Array.isArray(rows) ? rows : []))
+      .catch(() => {});
+    call("/fish-species/merges/")
+      .then((data) => setHistory(Array.isArray(data?.merges) ? data : { merges: [] }))
       .catch(() => {});
   };
   // NOTE (speed): wait until the fish list has arrived (refreshKey = number
@@ -95,13 +106,31 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
   const mergeByHand = async () => {
     if (!from || !into) return;
     if (!(await askConfirm(
-      `Merge ${from.name} into ${into.name}?\n\n${from.name}'s ${plural(counts[from.id])} move to ${into.name}, and "${from.name}" is kept as another name of ${into.name}. ${from.name} is then removed from the list. This cannot be undone.`,
+      `Merge ${from.name} into ${into.name}?\n\n${from.name}'s ${plural(counts[from.id])} move to ${into.name}, and "${from.name}" is kept as another name of ${into.name}. ${from.name} is then removed from the list. You can undo this in Merged names, unless both had a price on the same day.`,
       { confirmLabel: "Merge", icon: "merge" },
     ))) return;
     setBusy("hand");
     try {
       await runMerge(from, into, reason.trim() || "Same fish, merged by hand");
       setFrom(null); setInto(null); setReason("");
+    } catch (error) {
+      notify?.(error.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const undo = async (m) => {
+    if (!(await askConfirm(
+      `Undo this merge?\n\n${m.from} becomes its own fish again and gets back the ${plural(m.prices_moved)} that moved to ${m.into}. The system will not merge these two again.`,
+      { confirmLabel: "Undo merge", icon: "swap" },
+    ))) return;
+    setBusy(`undo-${m.id}`);
+    try {
+      const data = await call(`/fish-species/merges/${m.id}/undo/`, "POST", {});
+      notify?.(data.message);
+      load();
+      onMerged?.();
     } catch (error) {
       notify?.(error.message);
     } finally {
@@ -155,7 +184,7 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
         title="Duplicate names"
         text={pairs.length
           ? `${pairs.length} possible duplicate${pairs.length === 1 ? "" : "s"}${likely.length ? ` · ${likely.length} very likely` : ""}. Merge to count prices as one.`
-          : "None found. Review to merge by hand."}
+          : history.automatic_on === false ? "None found. Review to merge by hand." : "None to check. Clear ones are merged automatically."}
         action="Review" onOpen={() => { load(); setOpen(true); }} />
 
       {open && (
@@ -185,9 +214,44 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
             <button type="button" role="tab" aria-selected={tab === "hand"} className={tab === "hand" ? "on" : ""} onClick={() => setTab("hand")}>
               <Icon name="search" size={16} />Merge any two fish
             </button>
+            <button type="button" role="tab" aria-selected={tab === "merged"} className={tab === "merged" ? "on" : ""} onClick={() => setTab("merged")}>
+              <Icon name="merge" size={16} />Merged names <span className="check-count">{history.merges.length}</span>
+            </button>
           </div>
 
-          {tab === "pairs" ? (
+          {tab === "merged" ? (
+            <>
+              <p className="check-help">
+                {history.automatic_on === false
+                  ? "Automatic merging is off. The Administrator can turn it on in System Configuration."
+                  : "Two spellings of one name are merged automatically when their prices are similar and never on the same day. Not the same fish? Press Undo."}
+              </p>
+              {history.merges.length === 0 ? (
+                <div className="check-empty"><Icon name="checkmark" size={18} />No names merged yet.</div>
+              ) : (
+                <ul className="merged-names">
+                  {history.merges.map((m) => (
+                    <li key={m.id} className={m.undone_at ? "undone" : ""}>
+                      <span>
+                        <b>{m.from} → {m.into}</b>
+                        <small>
+                          {plural(m.prices_moved)} moved · {m.automatic ? "Automatic" : `By ${m.by || "an officer"}`} · {new Date(m.at).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" })}
+                        </small>
+                        {!m.undone_at && m.cannot_undo && <small>{m.cannot_undo}</small>}
+                      </span>
+                      {m.undone_at
+                        ? <span className="dup-badge low">Undone{m.undone_by ? ` by ${m.undone_by}` : ""}</span>
+                        : !m.cannot_undo && (
+                          <button type="button" className="check-mini" disabled={busy !== null} onClick={() => undo(m)}>
+                            {busy === `undo-${m.id}` ? "Undoing…" : "Undo"}
+                          </button>
+                        )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : tab === "pairs" ? (
             <>
               <div className="similar-names-tools">
                 <div className="fish-picker-search">

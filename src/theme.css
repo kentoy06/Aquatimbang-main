@@ -2190,6 +2190,13 @@ table th {
 .similar-names-why { gap: 3px !important; }
 .similar-names-why .dup-badge { justify-self: start; }
 .similar-names-legend { margin: 0 0 10px; font-size: 12px; color: #667085; line-height: 1.9; }
+/* NOTE: "Merged names" tab: one line per merge with its Undo button. */
+.merged-names { list-style: none; margin: 0; padding: 0; border: 1px solid #eaecf0; border-radius: 12px; overflow: hidden; }
+.merged-names li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; border-top: 1px solid #f2f4f7; font-size: 13.5px; }
+.merged-names li:first-child { border-top: 0; }
+.merged-names li > span:first-child { display: grid; gap: 2px; min-width: 0; }
+.merged-names small { color: #667085; font-size: 12px; }
+.merged-names .undone b { font-weight: 500; }
 .dup-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .dup-badge.high { background: #dcfae6; color: #067647; }
 .dup-badge.medium { background: #fef0c7; color: #b54708; }
@@ -2603,7 +2610,7 @@ html:is([data-contrast="high"], [data-theme="dark"]):has(.app, .login-page) :is(
   .panel, .config-card, .stat-card, .quick-card, .my-fish-card, .activity, .history-list, .profile-field,
   .profit-stats > div, .profit-step, .profit-step h4, .profit-breakdown, .unsold-result, .price-guide dl > div, .fish-feature-price, .fish-feature-fields,
   .fish-photo-frame, .fish-multi-button, .fish-multi-panel, .fish-multi-card, .page-tabs, .page-tabs button, .settings-sizes button,
-  .settings-row, .modal, .confirm-box, .check-list, .fish-picker-list, .fish-picker-search, .similar-names-table, .similar-names-row,
+  .settings-row, .modal, .confirm-box, .check-list, .fish-picker-list, .fish-picker-search, .similar-names-table, .similar-names-row, .merged-names, .merged-names li,
   .cost-table, .factor-guide, .factor-guide-grid > div, .msg-layout, .msg-bubble, .search-box, .profit-empty, .bottom-nav, th, td
 ) { border-color: #7d93a8; }
 html:is([data-contrast="high"], [data-theme="dark"]) .species-tools > input { border-style: solid; }

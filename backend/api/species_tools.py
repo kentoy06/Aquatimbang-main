@@ -275,7 +275,7 @@ def known_scientific_name(common_name):
 
 
 def merge_species(source, target, PriceRecord, VendorPriceSuggestion, WeightEntry,
-                  FishScanPhoto, FishVendorVerification, ClosedFishingSeason):
+                  FishScanPhoto, FishVendorVerification, ClosedFishingSeason, LeftoverRecord=None):
     """
     Move everything recorded under `source` to `target`. When both have a
     price for the same municipality, market and day, the target's price is
@@ -295,6 +295,9 @@ def merge_species(source, target, PriceRecord, VendorPriceSuggestion, WeightEntr
     suggestions = VendorPriceSuggestion.objects.filter(fish_species=source).update(fish_species=target)
     WeightEntry.objects.filter(fish_species=source).update(fish_species=target)
     FishScanPhoto.objects.filter(fish_species=source).update(fish_species=target)
+    # NOTE: end-of-day records (left out by an old migration, made before they existed).
+    if LeftoverRecord is not None:
+        LeftoverRecord.objects.filter(fish_species=source).update(fish_species=target)
     for vendor in FishVendorVerification.objects.filter(species_sold=source):
         vendor.species_sold.add(target)
     for season in ClosedFishingSeason.objects.filter(species=source):

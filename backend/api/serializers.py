@@ -1402,7 +1402,7 @@ class SystemSettingSerializer(serializers.ModelSerializer):
             "spoilage_very_fresh_percent", "spoilage_fresh_percent", "spoilage_fair_percent",
             "spoilage_poor_percent", "spoilage_basis",
             "auto_factors_enabled", "weather_place", "weather_latitude", "weather_longitude",
-            "auto_factors_last_run", "auto_factors_last_result",
+            "auto_factors_last_run", "auto_factors_last_result", "auto_merge_names_enabled",
             "updated_by_name", "updated_at",
         ]
         read_only_fields = ["updated_by_name", "updated_at", "auto_factors_last_run", "auto_factors_last_result"]
