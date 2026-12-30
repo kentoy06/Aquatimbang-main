@@ -1321,6 +1321,10 @@ class SystemSetting(models.Model):
     auto_factors_last_run = models.DateTimeField(null=True, blank=True)
     auto_factors_last_result = models.CharField(max_length=300, blank=True, default="")
 
+    # NOTE: merge two spellings of one fish without asking, when the evidence
+    # is clear (the rules are at the top of api/fish_merge.py).
+    auto_merge_names_enabled = models.BooleanField(default=True)
+
     updated_by = models.ForeignKey(
         "auth.User",
         on_delete=models.SET_NULL,
@@ -1638,3 +1642,33 @@ class Message(models.Model):
 
     def __str__(self):
         return f"{self.sender_id}: {self.body[:30]}"
+
+
+class FishMerge(models.Model):
+    """
+    NOTE: one merge of two fish names, with what is needed to undo it.
+    `moved` holds the ids of the records that went to the kept fish.
+    """
+
+    source_id_before = models.PositiveIntegerField()
+    source_name = models.CharField(max_length=100)
+    # The merged fish's own details (scientific name, photo, ...), for Undo.
+    source_data = models.JSONField(default=dict)
+    target = models.ForeignKey(FishSpecies, on_delete=models.SET_NULL, null=True, blank=True, related_name="merges")
+    target_name = models.CharField(max_length=100)
+    moved = models.JSONField(default=dict)
+    prices_moved = models.PositiveIntegerField(default=0)
+    prices_removed = models.PositiveIntegerField(default=0)
+    # True when the system merged it, False when a person did.
+    automatic = models.BooleanField(default=False)
+    reason = models.CharField(max_length=300, blank=True)
+    merged_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    merged_at = models.DateTimeField(auto_now_add=True)
+    undone_at = models.DateTimeField(null=True, blank=True)
+    undone_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+
+    class Meta:
+        ordering = ["-merged_at", "-id"]
+
+    def __str__(self):
+        return f"{self.source_name} into {self.target_name}"

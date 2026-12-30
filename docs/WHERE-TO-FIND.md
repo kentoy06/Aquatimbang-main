@@ -84,10 +84,13 @@ Website: https://aquatimbang.pages.dev
   with why each was found, **It's a fish**, **Select an item that is not fish**
   (search any fish), **Deactivate selected** (prices kept) and **Remove selected**;
   nothing is ticked until you tick it
-- **Duplicate names** card (top) → **Review**: pop-up with two tabs,
-  **Suggested pairs** and **Merge any two fish** (pick the fish to merge away
+- **Duplicate names** card (top) → **Review**: pop-up with three tabs,
+  **Suggested pairs**, **Merge any two fish** (pick the fish to merge away
   and the fish to keep); each suggested pair shows **Common name**, **Scientific name**,
-  **Prices** (and **Same day** when it happened) with how sure each one is
+  **Prices** (and **Same day** when it happened) with how sure each one is.
+  The third tab, **Merged names**, lists the latest merges with an **Undo** button
+- Clear double names are merged automatically when you log in and after an
+  import; the **bell** (top right) says what was merged and how many to check
 - **Add / Edit Fish Species**: a possible duplicate no longer stops the save;
   a note at the bottom of the screen (shown above the pop-up) says which fish
   and which name matched
@@ -107,6 +110,7 @@ Website: https://aquatimbang.pages.dev
 **System → System Configuration tab** (side menu, under SYSTEM):
 - **Fair Markup Limits** card: 20% fair / 30% too high, plus the "basis" text
 - **Expected Unsold by Fish Condition** card: very fresh 3%, fresh 5%, fair 15%, poor 30%, plus the basis text
+- **Automatic Fish Names** card: on/off switch for merging clear double names
 - **Automatic External Factors** card: on/off switch, weather place, latitude/longitude, and the "Last update" result
 
 **Fish Species** page (side menu): the table also stays on the same page

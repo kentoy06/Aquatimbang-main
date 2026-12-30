@@ -75,6 +75,11 @@ def start_session(user, profile, extra=None):
     token, _ = Token.objects.get_or_create(user=user)
     TokenActivity.objects.update_or_create(token=token, defaults={"last_seen": timezone.now()})
     log_activity(user, "logged in", "Authentication", user.pk, user.username)
+    # NOTE: merge clear double fish names ("Andohaw" into "Anduhaw") when an
+    # officer logs in, so nobody has to look for them (rules in fish_merge.py).
+    if profile.role.name in ("LGU Officer", "Administrator"):
+        from .fish_merge import auto_merge_names
+        auto_merge_names()
     return Response(
         {
             "message": "Login successful.",
@@ -717,6 +722,11 @@ class PriceRecordViewSet(viewsets.ModelViewSet):
                         "to": max(dates).isoformat(),
                     },
                 )
+
+        # NOTE: an import can bring in a second spelling; clear ones are merged at once (fish_merge.py).
+        if imported:
+            from .fish_merge import auto_merge_names
+            auto_merge_names()
 
         all_dates = [c[3] for c in new_rows]
         return Response({
@@ -1486,7 +1496,11 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         fishes = list(FishSpecies.objects.annotate(price_total=Count("price_records")))
         out = []
         # NOTE: pairs come from look-alike common names AND same/close scientific names.
+        from .fish_merge import kept_apart
+        apart = kept_apart()  # NOTE: pairs a person separated with Undo are not suggested again.
         for a, b, ratio, info in duplicate_evidence(all_duplicate_pairs(fishes), PriceRecord):
+            if frozenset((a.pk, b.pk)) in apart:
+                continue
             keep, other = (a, b) if (a.price_total, -a.pk) >= (b.price_total, -b.pk) else (b, a)
             out.append((keep, other, ratio, info))
         return out
@@ -1498,8 +1512,7 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         similar prices, never priced on the same day): the fish with fewer
         prices moves into the other and its name is kept as another spelling.
         """
-        from .models import ClosedFishingSeason, FishScanPhoto, FishVendorVerification, VendorPriceSuggestion, WeightEntry
-        from .species_tools import merge_species
+        from .fish_merge import merge_fish
         merged, into = [], {}
         def final(fish_id):
             while fish_id in into: fish_id = into[fish_id]
@@ -1517,14 +1530,49 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
                 source = FishSpecies.objects.filter(pk=source_id).first()
                 if not target or not source:
                     continue
-                counts = merge_species(source, target, PriceRecord, VendorPriceSuggestion, WeightEntry,
-                                       FishScanPhoto, FishVendorVerification, ClosedFishingSeason)
-                self._log("merged", source, {"merged_into": target.name, "merged_into_id": target.pk, **counts,
-                                             "reason": "Likely duplicate: " + "; ".join(info["reasons"])})
                 into[source.pk] = target.pk
                 merged.append({"from": source.name, "into": target.name})
-                source.delete()
+                merge_fish(source, target, request.user, "Likely duplicate: " + "; ".join(info["reasons"]))
         return Response({"merged": merged, "message": f"Merged {len(merged)} duplicate name{'s' if len(merged) != 1 else ''}."})
+
+    @action(detail=False, methods=["get"], url_path="merges")
+    def merges(self, request):
+        """
+        NOTE: the latest merges (automatic and by hand) with whether each can
+        be undone, and how many possible duplicates still need a person.
+        """
+        if approved_role(request.user) not in ("LGU Officer", "Administrator"):
+            raise PermissionDenied("Only LGU Officers and Administrators can see merged names.")
+        from .fish_merge import undo_problem
+        from .models import FishMerge, SystemSetting
+        rows = FishMerge.objects.select_related("merged_by", "undone_by")[:100]
+        unclear = [p for p in self.similar_names(request).data if p["confidence"] != "low"]
+        return Response({
+            "automatic_on": SystemSetting.load().auto_merge_names_enabled,
+            "to_check": len(unclear),
+            "to_check_names": [f'{p["other"]["name"]} / {p["keep"]["name"]}' for p in unclear[:3]],
+            "merges": [{
+                "id": m.pk, "from": m.source_name, "into": m.target_name, "prices_moved": m.prices_moved,
+                "automatic": m.automatic, "by": m.merged_by.username if m.merged_by else "",
+                "at": m.merged_at, "undone_at": m.undone_at,
+                "undone_by": m.undone_by.username if m.undone_by else "",
+                "cannot_undo": undo_problem(m),
+            } for m in rows],
+        })
+
+    @action(detail=False, methods=["post"], url_path=r"merges/(?P<merge_id>[0-9]+)/undo")
+    def undo_merge(self, request, merge_id=None):
+        """NOTE: separate two names again; the system will not merge this pair by itself afterwards."""
+        from .fish_merge import CannotUndo, undo_merge
+        from .models import FishMerge
+        merge = FishMerge.objects.filter(pk=merge_id).select_related("target").first()
+        if merge is None:
+            return Response({"message": "This merge was not found."}, status=status.HTTP_404_NOT_FOUND)
+        try:
+            fish = undo_merge(merge, request.user)
+        except CannotUndo as problem:
+            return Response({"message": str(problem)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"message": f"Undone. {fish.name} and {merge.target.name} are two separate fish again."})
 
     @action(detail=True, methods=["get"], url_path="usage")
     def usage(self, request, pk=None):
@@ -1546,8 +1594,7 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
         a price for the same municipality, market and day, the correct fish's
         price is kept and the duplicate is removed.
         """
-        from .models import ClosedFishingSeason, FishScanPhoto, FishVendorVerification, VendorPriceSuggestion, WeightEntry
-        from .species_tools import merge_species
+        from .fish_merge import merge_fish
         source = self.get_object()
         try:
             target = FishSpecies.objects.get(pk=int(request.data.get("into")))
@@ -1557,15 +1604,9 @@ class FishSpeciesViewSet(viewsets.ModelViewSet):
             return Response({"into": "Choose a different fish."}, status=status.HTTP_400_BAD_REQUEST)
         reason = str(request.data.get("reason") or "").strip()[:300]
 
-        with transaction.atomic():
-            counts = merge_species(
-                source, target, PriceRecord, VendorPriceSuggestion, WeightEntry,
-                FishScanPhoto, FishVendorVerification, ClosedFishingSeason,
-            )
-            details = {"merged_into": target.name, "merged_into_id": target.pk, **counts, "reason": reason}
-            self._log("merged", source, details)
-            source.delete()
-        return Response({"message": f"{source.name} was merged into {target.name}.", **details})
+        name = source.name
+        details = merge_fish(source, target, request.user, reason)
+        return Response({"message": f"{name} was merged into {target.name}.", **details})
 
     @action(detail=True, methods=["post"], url_path="delete-everything")
     def delete_everything(self, request, pk=None):

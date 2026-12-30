@@ -3770,3 +3770,100 @@ class RememberMeTests(TestCase):
         key = self.login(remember=True)["remember_key"]
         UserProfile.objects.filter(user=user).update(is_active=False)
         self.assertEqual(self.again(key).status_code, 401)
+
+
+class AutoMergeNamesTests(TestCase):
+    """NOTE: clear double names are merged automatically; unclear ones wait; every merge can be undone."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.place = Municipality.objects.create(name="Merge City", province="Cebu")
+        role, _ = Role.objects.get_or_create(name="LGU Officer")
+        self.officer = User.objects.create_user("mergeofficer", password="TestPass123!")
+        UserProfile.objects.create(user=self.officer, role=role, account_status="approved", municipality=self.place, is_active=True)
+        FishSpecies.objects.all().delete()
+        self.keep = FishSpecies.objects.create(name="Anduhaw")
+        self.other = FishSpecies.objects.create(name="Andohaw", scientific_name="Rastrelliger kanagurta")
+        self.prices(self.keep, 160, 1, 2, 3)
+
+    def prices(self, fish, price, *days):
+        for d in days:
+            PriceRecord.objects.create(fish_species=fish, municipality=self.place, price_per_kg=Decimal(price),
+                                       recorded_date=datetime.date(2026, 1, d), status="published")
+
+    def login(self):
+        r = self.client.post("/api/auth/login/", {"username": "mergeofficer", "password": "TestPass123!"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {r.data['token']}")
+
+    def names(self):
+        return sorted(FishSpecies.objects.values_list("name", flat=True))
+
+    def test_login_merges_and_undo_puts_everything_back(self):
+        from .models import FishMerge, LeftoverRecord
+        self.prices(self.other, 158, 4)
+        LeftoverRecord.objects.create(user=self.officer, fish_species=self.other, date=datetime.date(2026, 1, 4),
+                                      kg_bought=Decimal("10"), kg_left=Decimal("1"))
+        old_id = self.other.pk
+        self.login()
+        self.assertEqual(self.names(), ["Anduhaw"])
+        self.keep.refresh_from_db()
+        self.assertIn("Andohaw", self.keep.aliases)
+        self.assertEqual(self.keep.price_records.count(), 4)
+        self.assertEqual(self.keep.leftover_records.count(), 1)
+        self.assertEqual(ActivityLog.objects.get(action="merged").actor_role, "System")
+        listed = self.client.get("/api/fish-species/merges/").data
+        self.assertTrue(listed["merges"][0]["automatic"])
+        self.assertEqual(listed["merges"][0]["cannot_undo"], "")
+        self.prices(self.keep, 161, 5)  # added after the merge: stays with the kept fish
+
+        undo = f"/api/fish-species/merges/{FishMerge.objects.get().pk}/undo/"
+        self.assertEqual(self.client.post(undo).status_code, 200)
+        back = FishSpecies.objects.get(name="Andohaw")
+        self.keep.refresh_from_db()
+        self.assertEqual((back.pk, back.scientific_name), (old_id, "Rastrelliger kanagurta"))
+        self.assertEqual((back.price_records.count(), back.leftover_records.count()), (1, 1))
+        self.assertEqual(self.keep.price_records.count(), 4)
+        self.assertEqual((self.keep.aliases, self.keep.scientific_name), ([], ""))
+        self.assertEqual(self.client.post(undo).status_code, 400)  # only once
+        # The person's decision is remembered: not merged and not suggested again.
+        self.login()
+        self.assertEqual(self.names(), ["Andohaw", "Anduhaw"])
+        self.assertEqual(self.client.get("/api/fish-species/similar-names/").data, [])
+
+    def test_unclear_pairs_are_left_for_a_person(self):
+        from .fish_merge import auto_merge_names
+        self.assertEqual(auto_merge_names(), [])           # Andohaw has no prices to compare
+        self.prices(self.other, 90, 4)
+        self.assertEqual(auto_merge_names(), [])           # prices too far apart (56% alike)
+        PriceRecord.objects.filter(fish_species=self.other).delete()
+        self.prices(self.other, 158, 3)
+        self.assertEqual(auto_merge_names(), [])           # both priced on January 3
+        PriceRecord.objects.filter(fish_species=self.other).delete()
+        self.prices(self.other, 158, 4)
+        FishSpecies.objects.filter(pk=self.keep.pk).update(scientific_name="Decapterus macrosoma")
+        self.assertEqual(auto_merge_names(), [])           # another scientific name
+        self.assertEqual(self.names(), ["Andohaw", "Anduhaw"])
+
+    def test_three_spellings_become_one_and_switch_off(self):
+        from .fish_merge import auto_merge_names
+        from .models import SystemSetting
+        self.prices(self.other, 158, 4)
+        third = FishSpecies.objects.create(name="Anduhao")
+        self.prices(third, 162, 5)
+        settings_row = SystemSetting.load()
+        settings_row.auto_merge_names_enabled = False
+        settings_row.save()
+        self.assertEqual(auto_merge_names(), [])
+        settings_row.auto_merge_names_enabled = True
+        settings_row.save()
+        self.assertEqual(len(auto_merge_names()), 2)
+        self.assertEqual(self.names(), ["Anduhaw"])
+
+    def test_vendors_cannot_see_or_undo_merges(self):
+        role, _ = Role.objects.get_or_create(name="Fish Vendor")
+        vendor = User.objects.create_user("mergevendor", password="TestPass123!")
+        UserProfile.objects.create(user=vendor, role=role, account_status="approved", municipality=self.place)
+        self.client.force_authenticate(vendor)
+        self.assertEqual(self.client.get("/api/fish-species/merges/").status_code, 403)
+        self.assertEqual(self.client.post("/api/fish-species/merges/1/undo/").status_code, 403)

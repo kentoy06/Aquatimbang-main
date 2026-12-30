@@ -382,7 +382,7 @@ Before, only the exact words in the name were checked, which is why only one ite
 - **Remove selected**: removes the items and their prices after a
   confirmation. The Audit Log keeps what was removed.
 
-**Duplicate names**, two tabs:
+**Duplicate names**, three tabs (the third, **Merged names**, lists past merges with Undo):
 - **Suggested pairs**: found from look-alike **common names** and the same
   or nearly the same **scientific names** (`duplicate_evidence()`,
   `common_match()`, `scientific_match()` in `species_tools.py`). Each pair
@@ -409,6 +409,37 @@ Before, only the exact words in the name were checked, which is why only one ite
   and (2) the fish to keep. The prices of (1) move to (2), and the name of (1)
   becomes another name of (2), so later imports match it. If both have a price
   on the same day in the same market, the kept fish's price stays.
+
+### Merging double names automatically (`backend/api/fish_merge.py`)
+
+**Panel question: "Why are there two names for one fish?"** Local fish names
+have no single official spelling. Two names split one fish's price history, so
+the average and the forecast use only part of its prices.
+
+The system merges a pair **without asking** only when all of these are true:
+
+1. The names are the same after the spelling rules (o = u, e = i, ao = aw,
+   double letters once): `spelling_key(A) = spelling_key(B)`.
+2. The scientific names do not disagree (one may be blank).
+3. Both have published prices that are at least **75% alike**:
+   closeness = 1 − |median A − median B| ÷ larger median.
+   Example: ₱160 and ₱158 → 1 − 2 ÷ 160 = 98.75%.
+4. They were never priced on the same day in the same market, because one
+   price list rarely names the same fish twice.
+5. Both are active, or both are inactive.
+6. No one pressed **Undo** on this pair before.
+
+**When:** each time an LGU Officer or Administrator logs in, and after a price
+import. The fish with more prices is kept. Unclear pairs wait for a person,
+and the LGU and Administrator get a notification.
+
+**Undo** (`undo_merge()`): each merge saves the ids of the records it moved
+(`FishMerge.moved`), so Undo returns exactly those records. Prices added after
+the merge stay with the kept fish. The system then never merges or suggests
+that pair again. A merge by hand that had to remove a price (both had one on
+the same day) cannot be undone.
+
+The 75% limit is the team's setting, not from a published study.
 
 **Goal:** only fish, each under one name, so price records and forecasts are
 not split or mixed → fair pricing and better market information.
@@ -508,6 +539,7 @@ slow mobile data → better market information.
 | Suggested selling price for vendors | Computed from their own costs | `ProfitHelper.jsx` |
 | Vendor's suggested price, reason and explanation | Made from the Profit Helper's result, sent with one tap (section 3) | `cost_suggestion.py` |
 | Usual costs in the Profit Helper | Filled in from the last batch sent | `ProfitHelper.jsx` |
+| Merging clear double fish names | When an officer logs in and after an import, with Undo (section 5b) | `fish_merge.py` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
 | **External factors (holiday, weather, fuel)** | Filled in once a day (section 7) | `auto_factors.py` |
@@ -523,7 +555,6 @@ slow mobile data → better market information.
 | Typing a new fuel price | LGU | Read it from an official source, if one offers data a program can read |
 | Checking new vendor registrations | LGU | Check required files and duplicates first, so the LGU only decides |
 | Making weekly or monthly reports | LGU, Administrator | Create them on a schedule |
-| Finding duplicate fish names (the "Merge all" button is there, but someone must open it) | LGU | Check on its own when a fish is added or imported, and notify the LGU |
 
 Decisions that affect the public (approving accounts, rejecting a price) should
 keep a person in charge.
