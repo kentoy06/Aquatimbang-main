@@ -18,8 +18,17 @@ when every rule below is true; otherwise a person decides:
      name one fish twice, so a same-day pair may be two different fish. It
      also means no price is ever removed by an automatic merge.
   5. Both are active, or both are inactive.
-  6. No one pressed Undo on this pair before (Undo = "these are different").
+  6. No one said they are different (Undo, or "Not the same fish").
 The fish with more prices is kept; the other spelling becomes its other name.
+
+Remembered merges (remembered_target): once "Andohaw" was merged into
+"Anduhaw", by a person or by the system, that answer is remembered. If
+"Andohaw" is added again it goes straight to "Anduhaw", without comparing
+prices. It is not merged when the scientific names disagree or when both have
+a price on the same day (a price would be lost); a person decides those.
+
+Not the same fish (DifferentFish): the "Not the same fish" button or Undo.
+The pair is then never suggested or merged again.
 
 Undo: every merge saves the ids of the records it moved (FishMerge.moved), so
 Undo puts exactly those records back and leaves newer ones alone.
@@ -31,7 +40,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from .species_tools import duplicate_evidence, merge_species, name_key, spelling_key
+from .species_tools import different_genus, duplicate_evidence, merge_species, name_key, names_of, spelling_key
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +85,7 @@ def _log(user, action, fish, details):
 @transaction.atomic
 def merge_fish(source, target, user=None, reason="", automatic=False):
     """Merge `source` into `target`, delete `source`, and save what is needed for Undo."""
-    from .models import (ClosedFishingSeason, FishMerge, FishScanPhoto, FishVendorVerification,
+    from .models import (ClosedFishingSeason, DifferentFish, FishMerge, FishScanPhoto, FishVendorVerification,
                          LeftoverRecord, PriceRecord, VendorPriceSuggestion, WeightEntry)
 
     moved = {label: list(model.objects.filter(**{field: source}).values_list("pk", flat=True))
@@ -103,6 +112,8 @@ def merge_fish(source, target, user=None, reason="", automatic=False):
         "scientific_name": target.scientific_name if target.scientific_name != before["scientific_name"] else "",
         "photo": (target.photo.name or "") if (target.photo.name or "") != before["photo"] else "",
     }
+    # A person who merges two names they once separated has changed their mind.
+    DifferentFish.objects.filter(**_pair_keys(source.name, target.name)).delete()
     # An earlier merge into `source` now belongs to `target`.
     FishMerge.objects.filter(target=source).update(target=target)
     details = {"merged_into": target.name, "merged_into_id": target.pk, **counts, "reason": reason}
@@ -171,15 +182,83 @@ def undo_merge(merge, user):
     target.save()
     merge.undone_at, merge.undone_by = timezone.now(), user
     merge.save(update_fields=["undone_at", "undone_by"])
+    _remember_different(fish, target, user)
     _log(user, "undid merge", fish, {"separated_from": target.name, "prices_returned": returned})
     return fish
 
 
+def _pair_keys(name_a, name_b):
+    a, b = sorted((name_key(name_a), name_key(name_b)))
+    return {"key_a": a, "key_b": b}
+
+
+def _remember_different(a, b, user):
+    from .models import DifferentFish
+    DifferentFish.objects.update_or_create(**_pair_keys(a.name, b.name),
+                                           defaults={"names": f"{a.name} / {b.name}", "decided_by": user})
+
+
 def kept_apart():
-    """NOTE: pairs of fish ids a person separated with Undo; never suggested or merged again."""
+    """NOTE: the pairs a person said are different fish, as a set of frozenset({name key, name key})."""
+    from .models import DifferentFish
+    return {frozenset(pair) for pair in DifferentFish.objects.values_list("key_a", "key_b")}
+
+
+def is_apart(a, b, apart):
+    return frozenset((name_key(a.name), name_key(b.name))) in apart
+
+
+@transaction.atomic
+def mark_different(a, b, user):
+    """
+    NOTE: "Not the same fish". Remembers the decision and removes the wrong
+    link: b's name (any spelling) is taken out of a's other names, and the
+    other way around, so imports no longer put one fish's prices under the
+    other. The scientific names are left for a person to correct.
+    """
+    for fish, other in ((a, b), (b, a)):
+        keys = {spelling_key(n) for n in names_of(other)}
+        kept = [n for n in (fish.aliases or []) if spelling_key(n) not in keys]
+        if kept != list(fish.aliases or []):
+            fish.aliases = kept
+            fish.save(update_fields=["aliases", "updated_at"])
+    _remember_different(a, b, user)
+    _log(user, "not the same fish", a, {"different_from": b.name, "different_from_id": b.pk})
+
+
+def remembered_target(name, scientific_name=""):
+    """
+    NOTE: the fish that `name` was merged into before, or None. The merge
+    counts while it is not undone and the kept fish still has the old name
+    among its other names (removing it there also makes the system forget).
+    """
     from .models import FishMerge
-    return {frozenset(pair) for pair in FishMerge.objects.filter(undone_at__isnull=False, target__isnull=False)
-            .values_list("source_id_before", "target_id")}
+    key = spelling_key(name)
+    if not key:
+        return None
+    for merge in FishMerge.objects.filter(undone_at__isnull=True, target__isnull=False).select_related("target"):
+        target = merge.target
+        if (spelling_key(merge.source_name) == key
+                and any(name_key(a) == name_key(merge.source_name) for a in (target.aliases or []))
+                and not different_genus(scientific_name, target.scientific_name)
+                and frozenset((name_key(name), name_key(target.name))) not in kept_apart()):
+            return target
+    return None
+
+
+def _next_remembered_pair():
+    """A fish in the list whose name was merged before: (keep, other), or None."""
+    from .models import FishMerge, FishSpecies
+    keys = {spelling_key(n) for n in FishMerge.objects.filter(undone_at__isnull=True).values_list("source_name", flat=True)}
+    if not keys:
+        return None
+    for fish in FishSpecies.objects.all():
+        if spelling_key(fish.name) not in keys:
+            continue
+        target = remembered_target(fish.name, fish.scientific_name)
+        if target and target.pk != fish.pk and not (_live_days(fish) & _live_days(target)):
+            return target, fish
+    return None
 
 
 def _next_clear_pair():
@@ -191,7 +270,7 @@ def _next_clear_pair():
     apart = kept_apart()
     pairs = [(a, b, 1.0) for key, group in groups.items() if key
              for i, a in enumerate(group) for b in group[i + 1:]
-             if a.is_active == b.is_active and frozenset((a.pk, b.pk)) not in apart]
+             if a.is_active == b.is_active and not is_apart(a, b, apart)]
     if not pairs:
         return None
     for a, b, _, info in duplicate_evidence(pairs, PriceRecord):
@@ -220,6 +299,13 @@ def auto_merge_names():
     try:
         if not SystemSetting.load().auto_merge_names_enabled:
             return merged
+        while True:
+            again = _next_remembered_pair()
+            if not again:
+                break
+            keep, other = again
+            merge_fish(other, keep, reason=f"Automatic: {other.name} was merged into {keep.name} before", automatic=True)
+            merged.append({"from": other.name, "into": keep.name})
         while True:
             # Looked up again after each merge: a third spelling is compared with the combined prices.
             found = _next_clear_pair()

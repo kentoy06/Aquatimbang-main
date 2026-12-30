@@ -1672,3 +1672,24 @@ class FishMerge(models.Model):
 
     def __str__(self):
         return f"{self.source_name} into {self.target_name}"
+
+
+class DifferentFish(models.Model):
+    """
+    NOTE: two names a person said are NOT the same fish ("Not the same fish"
+    button, or Undo). The system never suggests or merges the pair again.
+    Stored by name (letters only, in A-Z order), so the decision still counts
+    if one of the fish is removed and added again.
+    """
+
+    key_a = models.CharField(max_length=100)
+    key_b = models.CharField(max_length=100)
+    names = models.CharField(max_length=210)
+    decided_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["key_a", "key_b"], name="unique_different_fish")]
+
+    def __str__(self):
+        return self.names

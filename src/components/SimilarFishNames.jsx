@@ -13,12 +13,13 @@ import { CheckCard, CheckModal, FishPicker, toFish } from "./CatalogCheck.jsx";
  *  - Suggested pairs: found by the system from look-alike COMMON names and
  *    the same or nearly the same SCIENTIFIC names. Each pair shows one line
  *    per piece of evidence (backend: duplicate_evidence() in species_tools.py):
- *      Common name     Very likely (same) / Likely (close) / Different
- *      Scientific name Very likely (same) / Likely (spelling slip) /
- *                      Possible (same genus) / Different / Not given
+ *      Common name     Same spelling / Look-alike / Saved name / Different
+ *      Scientific name Same / Nearly the same / Same genus / Different / Not given
  *      Prices          how alike the typical prices are
  *      Same day        only when both were priced on the same day (a sign of
  *                      different fish)
+ *    A saved other name or an equal scientific name may be a mistake, so
+ *    alone they only give "Check". "Not the same fish" removes the pair for good.
  *    "Merge all very likely" merges only pairs whose common names match too.
  *  - Merge any two fish: for a duplicate the system did not suggest. The
  *    officer picks the fish to merge away and the fish to keep.
@@ -101,6 +102,25 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
     ))) return;
     setBusy(`${pair.keep.id}-${pair.other.id}`);
     try { await runMerge(other, keep, "Same fish, different spelling"); } catch (error) { notify?.(error.message); } finally { setBusy(null); }
+  };
+
+  const notSame = async (pair) => {
+    const { keep, other } = pair;
+    if (!(await askConfirm(
+      `${keep.name} and ${other.name} are different fish?\n\nNothing is deleted. This pair will not be suggested or merged again, and if one was saved as another name of the other, that is removed.`,
+      { confirmLabel: "Yes, different fish", icon: "ban" },
+    ))) return;
+    setBusy(`${keep.id}-${other.id}`);
+    try {
+      const data = await call("/fish-species/not-same/", "POST", { a: keep.id, b: other.id });
+      notify?.(data.message);
+      load();
+      onMerged?.();
+    } catch (error) {
+      notify?.(error.message);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const mergeByHand = async () => {
@@ -190,7 +210,7 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
       {open && (
         <CheckModal tone="warning" icon="merge" labelId="dup-title" busy={busy !== null} onClose={close}
           title="Duplicate fish names"
-          subtitle="The same fish saved under two spellings. Merging moves the prices to one fish and keeps the other spelling as another name."
+          subtitle="Names that may be one fish. Merging moves the prices to one fish and keeps the other name; the system remembers it next time."
           footer={tab === "hand" ? (
             <>
               <span className="check-summary">
@@ -203,7 +223,7 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
             </>
           ) : (
             <>
-              <span className="check-summary">Different fish with similar names? Leave them as they are.</span>
+              <span className="check-summary">Not sure? Leave the pair as it is.</span>
               <button type="button" className="secondary-btn" onClick={close}>Close</button>
             </>
           )}>
@@ -266,8 +286,8 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
                 )}
               </div>
               <p className="similar-names-legend">
-                <span className="dup-badge high">Very likely</span> the same or nearly the same common or scientific name, and similar prices ·{" "}
-                <span className="dup-badge medium">Check</span> some signs match ·{" "}
+                <span className="dup-badge high">Very likely</span> the same name spelled another way, and similar prices ·{" "}
+                <span className="dup-badge medium">Check</span> different names that may be the same fish. Ask a vendor or BFAR first ·{" "}
                 <span className="dup-badge low">Probably different</span> different species, priced side by side, or very different prices
               </p>
               {pairs.length === 0 ? (
@@ -276,7 +296,7 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
                 <div className="similar-names-table" role="table" aria-label="Possible duplicate fish names">
                   <div className="similar-names-row head" role="row">
                     <span role="columnheader">Name</span>
-                    <span role="columnheader">Looks like</span>
+                    <span role="columnheader">May be the same as</span>
                     <span role="columnheader">How sure?</span>
                     <span role="columnheader">Keep which name?</span>
                   </div>
@@ -299,6 +319,7 @@ export default function SimilarFishNames({ notify, species = [], refreshKey, onM
                         <span role="cell" className="similar-names-actions">
                           <button type="button" className="check-mini" disabled={busy !== null} onClick={() => merge(pair, false)}>Keep {pair.keep.name}</button>
                           <button type="button" className="check-mini" disabled={busy !== null} onClick={() => merge(pair, true)}>Keep {pair.other.name}</button>
+                          <button type="button" className="check-mini not-same" disabled={busy !== null} onClick={() => notSame(pair)}>Not the same fish</button>
                         </span>
                       </div>
                     );

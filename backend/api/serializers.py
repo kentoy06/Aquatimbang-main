@@ -621,6 +621,12 @@ class FishSpeciesSerializer(serializers.ModelSerializer):
             sci = attrs.get("scientific_name", getattr(self.instance, "scientific_name", "") or "")
             found = possible_duplicate(name, sci, list(others))
             self.duplicate_warning = duplicate_message(name, found) if found else ""
+            # NOTE: warn when this may not be a fish (shrimp, squid, shellfish...).
+            # It is saved and listed in "Not fish"; a person decides to remove it.
+            from .species_tools import non_fish_reason
+            reason = None if getattr(self.instance, "confirmed_fish", False) else non_fish_reason(name, sci)
+            if reason:
+                self.duplicate_warning = f"Saved, but this may not be a fish. {reason['why']} Check it in Not fish > Review."
         return attrs
 
     class Meta:

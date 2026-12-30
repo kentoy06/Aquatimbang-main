@@ -2207,7 +2207,8 @@ table th {
 .dup-evidence b { color: #344054; font-weight: 700; }
 .dup-level { font-weight: 700; }
 .dup-level.same { color: #067647; }
-.dup-level.close, .dup-level.genus { color: #b54708; }
+.check-mini.not-same { color: #b42318; }
+.dup-level.close, .dup-level.alias, .dup-level.genus { color: #b54708; }
 .dup-level.different { color: #b42318; }
 .dup-level.none, .dup-level.info { color: #475467; }
 .import-matched { margin: 6px 0 0; }

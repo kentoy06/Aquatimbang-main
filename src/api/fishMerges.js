@@ -45,5 +45,13 @@ export function fishMergeNotifications(data, page) {
       detail: (data.to_check_names || []).join(", "),
     });
   }
+  // NOTE: items that may not be fish are only listed; an officer reviews them before anything is removed.
+  if (data.not_fish > 0) {
+    out.push({
+      id: "not-fish", key: `not-fish:${data.not_fish}:${(data.not_fish_names || []).join("|")}`, type: "warning", page,
+      title: `${data.not_fish} item${data.not_fish > 1 ? "s" : ""} may not be fish`,
+      detail: `${(data.not_fish_names || []).join(", ")}. Review in Not fish before removing.`,
+    });
+  }
   return out;
 }

@@ -1076,7 +1076,8 @@ function LGUFishSpeciesManagement({ notify }) {
     setBusy(true);
     try {
       const saved = await request(editing ? `${API}${editing.id}/` : API, editing ? "PATCH" : "POST", payload);
-      if (photoFile) await uploadSpeciesPhoto(saved.id, photoFile);
+      // NOTE: already_merged = a name merged before; nothing was added, so keep that fish's own photo.
+      if (photoFile && !saved?.already_merged) await uploadSpeciesPhoto(saved.id, photoFile);
       await loadSpecies(true);
       setShowForm(false);
       setEditing(null);
