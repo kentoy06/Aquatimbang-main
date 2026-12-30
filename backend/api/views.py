@@ -2703,6 +2703,11 @@ def approve_user(request, user_id):
             {"message": "User missing required fields (no municipality assigned). Assign a municipality before approving."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    # NOTE: what the system had flagged is kept in the Audit Log with the approval.
+    from .registration_checks import check_vendors
+    flagged = [f"{c['label']}: {c['text']}" for c in check_vendors(
+        [profile], admin_profile.municipality_id if approved_role(request.user) == "LGU Officer" else None,
+    ).get(profile.pk, []) if c["status"] == "look"]
     from django.utils import timezone
     profile.account_status = "approved"
     profile.is_active = True
@@ -2731,6 +2736,7 @@ def approve_user(request, user_id):
         target_name=user.username,
         details={
             "role": profile.role.name,
+            **({"system_check": flagged} if flagged else {}),
             "changes": {
                 "account_status": {"from": "pending", "to": "approved"},
                 "is_active": {"from": False, "to": True},
@@ -2929,6 +2935,14 @@ def pending_registrations(request):
             role__name="Fish Vendor",
             municipality_id=request.user.aquatimbang_profile.municipality_id,
         )
+    # NOTE: files and duplicates are checked by the system first, so the
+    # reviewer looks closely only at what was found (registration_checks.py).
+    from .registration_checks import check_vendors
+    pending_profiles = list(pending_profiles)
+    checks = check_vendors(
+        pending_profiles,
+        request.user.aquatimbang_profile.municipality_id if reviewer_role == "LGU Officer" else None,
+    )
     # Prepare account information for the frontend.
     accounts = []
     for profile in pending_profiles:
@@ -2947,7 +2961,7 @@ def pending_registrations(request):
             "contact_number": profile.contact_number,
             "registered_at": profile.created_at,
             "is_active": profile.is_active,
-            "verification": get_account_verification(profile),
+            "verification": {**get_account_verification(profile), "checks": checks.get(profile.pk, [])},
         })
     return Response(
         {
@@ -5243,8 +5257,10 @@ def price_recommendations(request):
     plus the vendors' suggestions of the last days, with their reasons
     grouped by text clustering. Optional ?species=<id> for one fish.
     """
-    from .reason_mining import recommend_price
+    from .models import InsightSetting
+    from .reason_mining import publish_check, recommend_price
     _lgu_or_admin(request)
+    unusual = float(InsightSetting.load().unusual_percent)
     municipality, market, markets = _recommendation_place(request)
     if municipality is None:
         return Response({"results": [], "markets": []})
@@ -5255,7 +5271,10 @@ def price_recommendations(request):
     for fish in fishes:
         # NOTE: fish with no price at all are listed too (last), so the LGU
         # can give them a first price.
-        results.append(recommend_price(fish, municipality, market))
+        row = recommend_price(fish, municipality, market)
+        # NOTE: tells the page which fish "Publish all" may include.
+        row["publish_status"], row["publish_note"] = publish_check(row, unusual)
+        results.append(row)
     # Fish with vendor suggestions first, then by name; no price yet last.
     results.sort(key=lambda r: (-r["vendor_count"], r["price_from"] == "none", r["fish_name"]))
     return Response({
@@ -5263,8 +5282,42 @@ def price_recommendations(request):
         "market": {"id": market.pk, "name": market.name} if market else None,
         "markets": [{"id": m.pk, "name": m.name} for m in markets],
         "today": timezone.localdate(),
+        "unusual_percent": unusual,
         "results": results,
     })
+
+
+def _save_recommended_price(user, fish, municipality, market, rec, price, override_note="", replaces=(), extra=None):
+    """
+    Save today's official price from a recommendation, tell the vendors whose
+    suggestions formed it, and write it in the Audit Log. Used by both
+    "Publish" and "Publish all", so the two always do the same thing.
+    """
+    today = timezone.localdate()
+    now = timezone.now()
+    from .reason_mining import link_contributors, unlink_contributors
+    for auto in replaces:
+        auto.status = PriceRecord.STATUS_WITHDRAWN
+        auto.remarks = (auto.remarks + f" Replaced by the LGU ({user.username}).")[:2000]
+        auto.save(update_fields=["status", "remarks", "updated_at"])
+        unlink_contributors(auto)
+    record = PriceRecord.objects.create(
+        fish_species=fish, municipality=municipality, market=market, recorded_date=today,
+        price_per_kg=price, status=PriceRecord.STATUS_PUBLISHED,
+        source="AquaTimbang recommendation (price history + vendor suggestions)",
+        remarks=(rec["basis"] + override_note)[:2000],
+        recorded_by=user, reviewed_by=user, reviewed_at=now,
+        published_by=user, published_at=now,
+    )
+    # Vendors whose agreeing suggestions formed the recommendation are told.
+    link_contributors(record, rec)
+    log_activity(user, "published", "PriceRecord", record.pk, fish.name, {
+        "price_per_kg": str(price), "recorded_date": today.isoformat(), "market": market.name if market else "",
+        "recommended_price": rec["recommended_price"], "history_median": rec["history_median"],
+        "vendor_median": rec["vendor_median"], "vendor_count": rec["vendor_count"],
+        "vendor_weight": rec["vendor_weight"], "overridden": bool(override_note), **(extra or {}),
+    })
+    return record
 
 
 @api_view(["POST"])
@@ -5329,27 +5382,52 @@ def publish_recommendation(request):
         detail = error.detail if isinstance(error.detail, list) else [error.detail]
         return Response({"price_per_kg": " ".join(str(d) for d in detail)}, status=status.HTTP_400_BAD_REQUEST)
 
-    now = timezone.now()
-    from .reason_mining import link_contributors, unlink_contributors
-    for auto in automatic_today:
-        auto.status = PriceRecord.STATUS_WITHDRAWN
-        auto.remarks = (auto.remarks + f" Replaced by the LGU ({request.user.username}).")[:2000]
-        auto.save(update_fields=["status", "remarks", "updated_at"])
-        unlink_contributors(auto)
-    record = PriceRecord.objects.create(
-        fish_species=fish, municipality=municipality, market=market, recorded_date=today,
-        price_per_kg=price, status=PriceRecord.STATUS_PUBLISHED,
-        source="AquaTimbang recommendation (price history + vendor suggestions)",
-        remarks=(rec["basis"] + override_note)[:2000],
-        recorded_by=request.user, reviewed_by=request.user, reviewed_at=now,
-        published_by=request.user, published_at=now,
-    )
-    # Vendors whose agreeing suggestions formed the recommendation are told.
-    link_contributors(record, rec)
-    log_activity(request.user, "published", "PriceRecord", record.pk, fish.name, {
-        "price_per_kg": str(price), "recorded_date": today.isoformat(), "market": market.name if market else "",
-        "recommended_price": rec["recommended_price"], "history_median": rec["history_median"],
-        "vendor_median": rec["vendor_median"], "vendor_count": rec["vendor_count"],
-        "vendor_weight": rec["vendor_weight"], "overridden": bool(override_note),
-    })
+    record = _save_recommended_price(request.user, fish, municipality, market, rec, price, override_note, automatic_today)
     return Response({"message": f"{fish.name} published at ₱{price:,.2f}/kg.", "id": record.pk}, status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def publish_all_recommendations(request):
+    """
+    NOTE ("Publish all"): publish the recommended price of the ticked fish.
+    Body: {"market": id, "items": [{"fish_species": id, "price": 230.5}]},
+    where price is the price the officer saw on the screen.
+
+    Every fish is computed and checked again here (publish_check), so the
+    page cannot publish an unusual price in bulk. A fish is skipped, with the
+    reason, when it needs a person, already has a price today, or its
+    recommended price changed since the page was loaded.
+    """
+    from .models import InsightSetting
+    from .reason_mining import publish_check, recommend_price
+    if approved_role(request.user) not in ("LGU Officer", "Administrator"):
+        raise PermissionDenied("Only LGU Officers and Administrators can publish prices.")
+    municipality, market, _ = _recommendation_place(request)
+    if municipality is None:
+        return Response({"municipality": "No municipality to publish for."}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        seen = {int(i["fish_species"]): round(float(i["price"]), 2) for i in request.data.get("items") or []}
+    except (TypeError, ValueError, KeyError):
+        return Response({"items": "Choose the fish to publish."}, status=status.HTTP_400_BAD_REQUEST)
+    if not seen:
+        return Response({"items": "Choose at least one fish."}, status=status.HTTP_400_BAD_REQUEST)
+
+    unusual = float(InsightSetting.load().unusual_percent)
+    published, skipped = [], []
+    for fish in FishSpecies.objects.filter(pk__in=seen, is_active=True).order_by("name"):
+        rec = recommend_price(fish, municipality, market)
+        check, note = publish_check(rec, unusual)
+        if check not in ("normal", "old"):
+            skipped.append({"fish": fish.name, "reason": note})
+        elif round(rec["recommended_price"], 2) != seen[fish.pk]:
+            skipped.append({"fish": fish.name, "reason": "The recommended price just changed. Check it and publish again"})
+        else:
+            price = Decimal(str(rec["recommended_price"])).quantize(Decimal("0.01"))
+            _save_recommended_price(request.user, fish, municipality, market, rec, price, extra={"publish_all": True})
+            published.append({"fish": fish.name, "price": str(price)})
+    count = len(published)
+    message = f"{count} price{'s' if count != 1 else ''} published." + (f" {len(skipped)} skipped." if skipped else "")
+    return Response({"message": message, "published": published, "skipped": skipped},
+                    status=status.HTTP_201_CREATED if published else status.HTTP_200_OK)

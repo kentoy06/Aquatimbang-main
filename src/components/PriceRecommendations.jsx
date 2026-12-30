@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { apiUrl, authHeaders } from "../api/config.js";
 import { askConfirm } from "./ConfirmDialog.jsx";
 import PagedTable from "./PagedTable.jsx";
+import PublishAll from "./PublishAll.jsx";
 
 const peso = (n) => (n === null || n === undefined ? "—" : `₱${Number(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const pct = (n) => `${Math.round((n || 0) * 100)}%`;
@@ -69,6 +70,7 @@ export default function PriceRecommendations({ notify }) {
   const [details, setDetails] = useState(null);
   const [override, setOverride] = useState(null); // { row, price, category, reason }
   const [filter, setFilter] = useState("all");
+  const [publishingAll, setPublishingAll] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -148,7 +150,10 @@ export default function PriceRecommendations({ notify }) {
             <h3>{data?.market?.name || "Market"} · {data?.municipality?.name || ""}</h3>
             <p>{rows.length} fish · {withVendors} with vendor suggestions</p>
           </div>
-          <button className="secondary-btn" onClick={load} disabled={loading}>↻ Refresh</button>
+          <div className="rec-head-buttons">
+            <button className="secondary-btn" onClick={load} disabled={loading}>↻ Refresh</button>
+            <button className="primary-btn" onClick={() => setPublishingAll(true)} disabled={!data || !rows.some((r) => ["normal", "old"].includes(r.publish_status))}>Publish all</button>
+          </div>
         </div>
         <div className="check-tabs rec-filters" role="group" aria-label="Show">
           {FILTERS.map(([key, label, test]) => (
@@ -231,6 +236,10 @@ export default function PriceRecommendations({ notify }) {
           </tbody>
         </PagedTable>
       </div>
+
+      {publishingAll && (
+        <PublishAll rows={rows} place={data} call={call} notify={notify} onClose={() => setPublishingAll(false)} onPublished={load} />
+      )}
 
       {details && createPortal(
         <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) setDetails(null); }}>

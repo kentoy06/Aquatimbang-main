@@ -74,6 +74,33 @@ export function ApplicantDetails({ account }) {
   );
 }
 
+/**
+ * NOTE: what the system already checked in a vendor's registration: files,
+ * reused pictures, and duplicate accounts (backend/api/registration_checks.py).
+ * Items to look at come first. It is a guide; the reviewer still decides.
+ */
+export const itemsToLookAt = (account) => (account.verification?.checks || []).filter((c) => c.status === "look");
+
+export function SystemChecks({ account }) {
+  const checks = account.verification?.checks || [];
+  if (!checks.length) return null;
+  const look = itemsToLookAt(account);
+  return (
+    <div className={`system-checks ${look.length ? "has-look" : ""}`}>
+      <strong>{look.length ? `System check: look at ${look.length} of ${checks.length}` : `System check: all ${checks.length} are OK`}</strong>
+      <ul>
+        {[...look, ...checks.filter((c) => c.status !== "look")].map((c) => (
+          <li key={c.key} className={c.status}>
+            <span className="check-mark" aria-hidden="true">{c.status === "look" ? "!" : "✓"}</span>
+            <span><b>{c.label}</b> {c.text}</span>
+          </li>
+        ))}
+      </ul>
+      <small>The system cannot tell if the face, the stall or the permit is real. Please look at the photos below before you decide.</small>
+    </div>
+  );
+}
+
 export function ApplicantSummary({ account, onOpenPhoto, onOpenStall, showDetails = true }) {
   const verification = account.verification || {};
   const hasPhoto = Boolean(verification.documents?.profile_photo);
@@ -85,6 +112,7 @@ export function ApplicantSummary({ account, onOpenPhoto, onOpenStall, showDetail
 
   return (
     <>
+      <SystemChecks account={account} />
       {showDetails && <ApplicantDetails account={account} />}
       <div className="applicant-summary">
         <button

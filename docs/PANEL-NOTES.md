@@ -117,6 +117,25 @@ The LGU sees each vendor's suggested price in Price Recommendations as soon as
 it is sent. It is shown even when it is not yet counted in the recommended
 price (too few vendors agree), so one vendor cannot set the official price.
 
+### 2b. "Publish all" normal prices (`publish_check()` in `reason_mining.py`)
+
+The LGU publishes all normal recommended prices with one button instead of
+fish by fish. The system sorts the fish; the officer still presses Publish.
+
+- **change %** = (recommended price − last price) ÷ last price × 100
+- **vendor difference %** = (vendors' median − recommended price) ÷ recommended price × 100
+
+| Group | Rule | In "Publish all" |
+|---|---|---|
+| Normal | Both percentages are 12% or less | Already ticked |
+| Old last price | Last price is more than 7 days old | Listed, not ticked |
+| Check one by one | A percentage is above 12%, the price is outside the allowed range, or it comes from only a few vendors | Not included; the reason is shown |
+
+The 12% is the "unusual" cut-off already used for unusual prices
+(`InsightSetting.unusual_percent`), so the LGU or Administrator can change it.
+The server checks every fish again when it saves, so an unusual price cannot
+be published in bulk. Each price is recorded in the Audit Log.
+
 ---
 
 ## 3. Fair Price Calculator: Profit Helper
@@ -578,6 +597,8 @@ slow mobile data → better market information.
 | Suggested selling price for vendors | Computed from their own costs | `ProfitHelper.jsx` |
 | Vendor's suggested price, reason and explanation | Made from the Profit Helper's result, sent with one tap (section 3) | `cost_suggestion.py` |
 | Usual costs in the Profit Helper | Filled in from the last batch sent | `ProfitHelper.jsx` |
+| Sorting normal prices for "Publish all" | One button publishes the normal ones; unusual ones are left for a person (section 2b) | `reason_mining.py` (`publish_check`) |
+| First check of new vendor registrations | Files, reused pictures and duplicate accounts are checked when the list opens (section 6a) | `registration_checks.py` |
 | Merging clear double fish names | When an officer logs in and after an import, with Undo (section 5b) | `fish_merge.py` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
@@ -590,13 +611,31 @@ slow mobile data → better market information.
 | End-of-day record: typing kilos bought again | Vendor | Fill in kilos and condition from today's Profit Helper batch; ask only "How many kilos are left?" |
 | Remembering to record leftovers | Vendor | Reminder notification at closing time |
 | Checking whether the price changed | Vendor | Notification when a fish they sell moves by a set % |
-| Publishing recommended prices fish by fish | LGU | One "Publish all" button for the prices with no large change; ask only about unusual ones |
 | Typing a new fuel price | LGU | Read it from an official source, if one offers data a program can read |
-| Checking new vendor registrations | LGU | Check required files and duplicates first, so the LGU only decides |
 | Making weekly or monthly reports | LGU, Administrator | Create them on a schedule |
 
 Decisions that affect the public (approving accounts, rejecting a price) should
 keep a person in charge.
+
+### 6a. System check of new vendor registrations (`registration_checks.py`)
+
+| Checked by the system | How |
+|---|---|
+| Profile photo, stall photo, permit | Uploaded, can be opened, not blank, not very dark, at least 300 pixels on the short side |
+| Reused pictures | Same file, or 4 or fewer differences out of 64 between two picture codes (difference hash) |
+| Same person | Same name in any order, or same contact number (09… = +639…) |
+| Same stall / permit number | Same market and stall, or same permit number, ignoring capitals, spaces and dashes |
+| Public market | Is in the municipality's list of markets |
+
+- Result: **All OK** or **Look at N**. It is a guide only: the system never
+  approves or rejects. The officer still looks at the photos and ticks the checklist.
+- **What it cannot do:** tell whether a face, stall or permit is real.
+- A "look" is not proof: a family may share a phone or a stall.
+- **Privacy:** an LGU Officer sees the name of a matching vendor only from their
+  own municipality; others show as "another account". Pictures are not sent to
+  any outside service; only their codes are saved (`FileCheck`).
+- What was flagged is saved in the Audit Log when the account is approved.
+- **Goal:** one account per real vendor, so the vendors' median price is fair.
 
 ---
 

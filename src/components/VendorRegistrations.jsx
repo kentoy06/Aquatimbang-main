@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { apiUrl, authHeaders } from "../api/config.js";
-import { ApplicantSummary, ApprovalGuidelines, VerificationChecklist, criteriaFor } from "./ApplicantReview.jsx";
+import { ApplicantSummary, ApprovalGuidelines, itemsToLookAt, VerificationChecklist, criteriaFor } from "./ApplicantReview.jsx";
 import PagedTable from "./PagedTable.jsx";
 
 const DOCUMENTS = [
@@ -149,6 +149,7 @@ function VendorRegistrations({ notify, onReviewed }) {
             <thead>
               <tr>
                 <th>VENDOR</th>
+                <th>SYSTEM CHECK</th>
                 <th>MARKET / STALL</th>
                 <th>FISH SOLD</th>
                 <th>PERMIT NO.</th>
@@ -159,11 +160,11 @@ function VendorRegistrations({ notify, onReviewed }) {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="7" className="empty-row">Loading registrations…</td></tr>
+                <tr><td colSpan="8" className="empty-row">Loading registrations…</td></tr>
               ) : error ? (
-                <tr><td colSpan="7" className="empty-row">{error}</td></tr>
+                <tr><td colSpan="8" className="empty-row">{error}</td></tr>
               ) : pending.length === 0 ? (
-                <tr><td colSpan="7" className="empty-row">No pending vendor registrations in your municipality.</td></tr>
+                <tr><td colSpan="8" className="empty-row">No pending vendor registrations in your municipality.</td></tr>
               ) : (
                 pending.map((account) => {
                   const details = account.verification?.details || {};
@@ -173,6 +174,13 @@ function VendorRegistrations({ notify, onReviewed }) {
                       <td>
                         <strong>{name(account)}</strong>
                         <small style={{ display: "block", color: "#667085" }}>{account.email} · {account.contact_number || "no contact"}</small>
+                      </td>
+                      <td>
+                        {/* NOTE: files and duplicates already checked by the system; press Approve or Reject to read the details. */}
+                        {itemsToLookAt(account).length
+                          ? <span className="badge pending" title={itemsToLookAt(account).map((c) => `${c.label}: ${c.text}`).join("\n")}>Look at {itemsToLookAt(account).length}</span>
+                          : <span className="badge success">All OK</span>}
+                        {itemsToLookAt(account).length > 0 && <small className="look-list">{itemsToLookAt(account).map((c) => c.label).join(", ")}</small>}
                       </td>
                       <td>{details.market_name || "—"}{details.stall_number ? ` · ${details.stall_number}` : ""}</td>
                       <td>{(account.verification?.species_sold || []).map((s) => s.name).join(", ") || "—"}</td>

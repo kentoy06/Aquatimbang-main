@@ -76,9 +76,16 @@ Website: https://aquatimbang.pages.dev
 - **Vendors' suggested price** column: each vendor's price and name, as soon as they send it
 - Under **Recommended**: where the price comes from (history, vendors, or both)
 - Buttons above the table: **All fish**, **With vendor prices**, **No price yet**
+- **Publish all** (top right of the table): normal prices are already ticked;
+  prices with an old last price can be ticked; unusual ones are listed with the reason
 - **Enter price**: gives a first price to a fish that has none (price seen at the market)
 - **Why?** beside a fish → "See the costs": the computation behind a price sent from the Profit Helper
   (Administrator: **Vendor Suggestions**, in the Reason column)
+
+**Vendor Registrations** (side menu, under FISH VENDORS):
+- **System check** column: **All OK** or **Look at N** (files, reused pictures,
+  duplicate accounts); press **Approve** or **Reject** to read each result
+  (Administrator: the same list is in the approval window)
 
 **Vendor Management** (side menu, under FISH VENDORS):
 - The vendor's photo beside each name; **👁** opens the profile: contact, permit,

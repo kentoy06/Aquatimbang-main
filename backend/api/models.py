@@ -1695,3 +1695,24 @@ class DifferentFish(models.Model):
 
     def __str__(self):
         return self.names
+
+
+class FileCheck(models.Model):
+    """
+    NOTE: what the system found in one uploaded registration file (can it be
+    opened, its size, brightness, and codes to recognise the same picture).
+    Saved so each file is read only once. See registration_checks.py.
+    """
+
+    name = models.CharField(max_length=255, unique=True)
+    readable = models.BooleanField(default=False)
+    sha256 = models.CharField(max_length=64, blank=True)
+    dhash = models.CharField(max_length=16, blank=True)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    brightness = models.FloatField(default=0)
+    contrast = models.FloatField(default=0)
+    checked_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name

@@ -3968,3 +3968,121 @@ class PriceWithoutVendorsTests(TestCase):
         check.species_sold.add(self.fish)
         row = next(v for v in self.api(self.officer).get("/api/auth/fisherfolk/").data if v["id"] == self.vendors[0].pk)
         self.assertEqual((row["has_photo"], row["has_stall_photo"], row["species_sold"]), (False, False, ["Alumahan"]))
+
+
+class PublishAllTests(TestCase):
+    """NOTE: one button publishes the normal prices; unusual ones need a person."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+    URL = "/api/price-recommendations/"
+
+    def price(self, name, *prices, days_ago=1):
+        """prices: newest first."""
+        fish = FishSpecies.objects.get_or_create(name=name)[0]
+        for i, p in enumerate(prices):
+            PriceRecord.objects.create(fish_species=fish, municipality=self.cebu, price_per_kg=Decimal(p), status="published",
+                                       recorded_date=timezone.localdate() - _timedelta(days=days_ago + i))
+        return fish
+
+    def test_only_normal_and_ticked_old_prices_are_published(self):
+        from .models import VendorPriceSuggestion
+        officer = self.make("bulk", Role.objects.get_or_create(name="LGU Officer")[0])
+        normal = self.price("Bangus", "200", "198", "202")
+        old = self.price("Tilapia", "150", "150", days_ago=20)
+        jump = self.price("Tulingan", "300", "200", "200")
+        disputed = self.price("Tamban", "100", "100")
+        VendorPriceSuggestion.objects.create(vendor=self.vendors[0], fish_species=disputed, municipality=self.cebu,
+                                             suggested_price=Decimal("140"), reason_category="fuel_price")
+        client = self.api(officer)
+        rows = {r["fish_name"]: r for r in client.get(self.URL).data["results"]}
+        self.assertEqual({n: r["publish_status"] for n, r in rows.items()},
+                         {"Bangus": "normal", "Tilapia": "old", "Tulingan": "check", "Tamban": "check", "Alumahan": "none"})
+        items = [{"fish_species": r["fish_id"], "price": r["recommended_price"] or 1} for r in rows.values()]
+        done = client.post(self.URL + "publish-all/", {"items": items}, format="json")
+        self.assertEqual(done.status_code, 201, done.data)
+        self.assertEqual({p["fish"] for p in done.data["published"]}, {"Bangus", "Tilapia"})
+        today = PriceRecord.objects.filter(recorded_date=timezone.localdate(), status="published")
+        self.assertEqual({r.fish_species_id for r in today}, {normal.pk, old.pk})
+        self.assertFalse(today.filter(fish_species=jump).exists())
+        # Pressing it twice never publishes the same fish twice.
+        again = client.post(self.URL + "publish-all/", {"items": items}, format="json")
+        self.assertEqual((again.status_code, again.data["published"]), (200, []))
+        self.assertEqual(today.count(), 2)
+
+    def test_a_price_that_changed_and_other_roles_are_refused(self):
+        fish = self.price("Bangus", "200")
+        body = {"items": [{"fish_species": fish.pk, "price": 190}]}
+        self.assertEqual(self.api(self.vendors[0]).post(self.URL + "publish-all/", body, format="json").status_code, 403)
+        client = self.api(self.make("bulk", Role.objects.get_or_create(name="LGU Officer")[0]))
+        self.assertIn("just changed", client.post(self.URL + "publish-all/", body, format="json").data["skipped"][0]["reason"])
+        for bad in ({}, {"items": []}, {"items": [{"fish_species": "x"}]}):
+            self.assertEqual(client.post(self.URL + "publish-all/", bad, format="json").status_code, 400)
+
+
+class RegistrationCheckTests(TestCase):
+    """NOTE: the system checks files and duplicates before the officer does."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+
+    def picture(self, seed, size=(640, 480), quality=90):
+        import random
+        from io import BytesIO
+        from PIL import Image
+        from django.core.files.base import ContentFile
+        dots = random.Random(seed)
+        small = Image.new("L", (12, 9))
+        small.putdata([dots.randrange(256) for _ in range(108)])
+        out = BytesIO()
+        small.resize((640, 480), Image.BICUBIC).resize(size).convert("RGB").save(out, "JPEG", quality=quality)
+        return ContentFile(out.getvalue(), name=f"{seed}.jpg")
+
+    def vendor(self, username, first, last, phone, stall, face, stall_photo, municipality=None, pending=True):
+        from .models import FishVendorVerification
+        user = self.make(username)
+        User.objects.filter(pk=user.pk).update(first_name=first, last_name=last)
+        profile = user.aquatimbang_profile
+        profile.contact_number, profile.profile_photo = phone, face
+        if municipality:
+            profile.municipality = municipality
+        if pending:
+            profile.account_status, profile.is_active = "pending", False
+        profile.save()
+        FishVendorVerification.objects.create(profile=profile, market_name="Pasil", stall_number=stall, stall_photo=stall_photo)
+        return user
+
+    def looks(self, client, user):
+        row = next(r for r in client.get("/api/auth/users/pending/").data["results"] if r["id"] == user.pk)
+        return {c["key"]: c["text"] for c in row["verification"]["checks"] if c["status"] == "look"}
+
+    def test_checks(self):
+        import tempfile
+        from .models import ActivityLog, FileCheck, Market
+        with tempfile.TemporaryDirectory() as folder, self.settings(MEDIA_ROOT=folder):
+            Market.objects.get_or_create(name="Pasil Fish Market", municipality=self.cebu)
+            mandaue = Municipality.objects.create(name="Mandaue City", province="Cebu")
+            client = self.api(self.make("checker", Role.objects.get_or_create(name="LGU Officer")[0]))
+            clean = self.vendor("clean", "Ana", "Cruz", "09170000001", "1", self.picture(1), self.picture(2))
+            self.assertEqual(set(self.looks(client, clean)), {"permit"})  # only: no permit uploaded
+            read_once = FileCheck.objects.count()
+            self.looks(client, clean)
+            self.assertEqual(FileCheck.objects.count(), read_once)
+
+            self.vendor("first", "Maria", "Santos", "0917 555 0101", "A-15", self.picture(3), self.picture(4), pending=False)
+            self.vendor("far", "Jose", "Reyes", "0917 555 0199", "9", self.picture(7), self.picture(8), municipality=mandaue, pending=False)
+            # Same person again: name in another order, +63 number, same stall, stall photo resized.
+            copy = self.vendor("second", "Santos", "MARIA", "+63 917 555 0101", "a15", self.picture(5), self.picture(4, (500, 375), 60))
+            found = self.looks(client, copy)
+            self.assertEqual(set(found), {"permit", "same_photo", "person", "stall"})
+            self.assertIn("Same name and contact number as Maria Santos (@first), approved", found["person"])
+            # A match in another municipality is told without the name.
+            other = self.vendor("third", "Lito", "Go", "09175550199", "3", self.picture(9, (100, 80)), self.picture(9))
+            found = self.looks(client, other)
+            self.assertIn("another account (Mandaue City)", found["person"])
+            self.assertNotIn("Jose", str(found))
+            self.assertIn("very small", found["profilephoto"])
+            self.assertIn("same picture", found["same_photo"])
+
+            done = client.post(f"/api/auth/users/{copy.pk}/approve/", {"verification_confirmed": True}, format="json")
+            self.assertEqual(done.status_code, 200, done.data)
+            log = ActivityLog.objects.get(action="approved", target_id=copy.pk)
+            self.assertTrue(any("Same stall" in t for t in log.details["system_check"]))
