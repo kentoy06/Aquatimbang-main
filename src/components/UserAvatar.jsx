@@ -13,6 +13,21 @@ export function UserAvatar({ profile, initials, small = false }) {
   );
 }
 
+/**
+ * A vendor's photo in Vendor Management, or the initials when none was uploaded.
+ * NOTE: the server only sends it to the Administrator and to LGU Officers of
+ * the vendor's own municipality. `large` is the size in the profile window.
+ */
+export function VendorPhoto({ vendor, large = false }) {
+  const photo = useProtectedImage(vendor.has_photo ? `/auth/users/${vendor.id}/verification/profile-photo/` : "");
+  const initials = String(vendor.name || "?").split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+  return (
+    <div className={`table-avatar ${large ? "profile-avatar vendor-photo" : "user-avatar"}`}>
+      {photo ? <img src={photo} alt={large ? `Photo of ${vendor.name}` : ""} /> : initials}
+    </div>
+  );
+}
+
 // Notification button with a bell icon and the number of unread items.
 export function NotificationBell({ count = 0, onClick, label = "Notifications" }) {
   return (

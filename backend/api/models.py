@@ -1241,6 +1241,8 @@ class PriceCorrection(models.Model):
         ("wrong_market_or_date", "Wrong market or date"),
         ("dvmf_correction", "Corrected by the DVMF official record"),
         ("market_change", "Market price changed sharply the same day"),
+        # NOTE: the LGU's own market check (canvass), for a fish with no recommended price yet.
+        ("market_canvass", "Price seen at the market (LGU canvass)"),
     ]
     reason_category = models.CharField(max_length=30, choices=REASON_CHOICES, blank=True, default="")
     previous_price = models.DecimalField(max_digits=10, decimal_places=2)

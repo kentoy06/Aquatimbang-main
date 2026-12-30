@@ -2063,6 +2063,7 @@ def list_fisherfolk(request):
     vendors = (
         UserProfile.objects.filter(role__name="Fish Vendor")
         .select_related("user", "municipality", "vendor_verification")
+        .prefetch_related("vendor_verification__species_sold")
         .annotate(
             suggestion_count=Count("user__fish_price_suggestions"),
             last_submission=Max("user__fish_price_suggestions__created_at"),
@@ -2088,6 +2089,14 @@ def list_fisherfolk(request):
             "last_login": vendor.user.last_login.isoformat() if vendor.user.last_login else None,
             "market_name": verification.market_name if verification else "",
             "stall_number": verification.stall_number if verification else "",
+            # NOTE: for the vendor's profile in Vendor Management. The photos
+            # themselves are opened through view_verification_document().
+            "has_photo": bool(vendor.profile_photo),
+            "has_stall_photo": bool(verification and verification.stall_photo),
+            "email": vendor.user.email,
+            "contact_number": vendor.contact_number,
+            "permit_number": verification.permit_number if verification else "",
+            "species_sold": sorted(f.name for f in verification.species_sold.all()) if verification else [],
             "suggestion_count": vendor.suggestion_count,
             "last_submission": vendor.last_submission.isoformat() if vendor.last_submission else None,
         })
@@ -5244,11 +5253,11 @@ def price_recommendations(request):
         fishes = fishes.filter(pk=request.query_params.get("species"))
     results = []
     for fish in fishes:
-        row = recommend_price(fish, municipality, market)
-        if row["history_count"] or row["vendor_count"]:
-            results.append(row)
-    # Fish with vendor suggestions first, then by name.
-    results.sort(key=lambda r: (-r["vendor_count"], r["fish_name"]))
+        # NOTE: fish with no price at all are listed too (last), so the LGU
+        # can give them a first price.
+        results.append(recommend_price(fish, municipality, market))
+    # Fish with vendor suggestions first, then by name; no price yet last.
+    results.sort(key=lambda r: (-r["vendor_count"], r["price_from"] == "none", r["fish_name"]))
     return Response({
         "municipality": {"id": municipality.pk, "name": municipality.name},
         "market": {"id": market.pk, "name": market.name} if market else None,
@@ -5309,7 +5318,8 @@ def publish_recommendation(request):
                 return Response({"reason_category": "Choose why the price differs from the recommendation."}, status=status.HTTP_400_BAD_REQUEST)
             if len(reason) < 30:
                 return Response({"reason": "Explain the change in at least 30 characters (what you saw and where)."}, status=status.HTTP_400_BAD_REQUEST)
-            override_note = f" Changed from the recommended {('₱%s' % price) if price is not None else 'price'} to ₱{chosen}: {categories[category]}. {reason}"
+            override_note = (f" Changed from the recommended ₱{price} to ₱{chosen}: {categories[category]}. {reason}" if price is not None
+                             else f" Entered by the LGU at ₱{chosen}: {categories[category]}. {reason}")
         price = chosen
 
     from .serializers import check_price_bounds

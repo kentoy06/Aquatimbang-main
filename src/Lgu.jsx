@@ -38,7 +38,8 @@ import {
   speciesNames as recordSpeciesNames,
 } from "./api/priceData.js";
 import AccountProfile, { ProfileProgress } from "./components/AccountProfile.jsx";
-import { NotificationBell, UserAvatar } from "./components/UserAvatar.jsx";
+import { useProtectedImage } from "./api/images.js";
+import { NotificationBell, UserAvatar, VendorPhoto } from "./components/UserAvatar.jsx";
 import PriceImport from "./components/PriceImport.jsx";
 import PagedTable from "./components/PagedTable.jsx";
 
@@ -1859,7 +1860,8 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
   const visible = fisherfolk.filter((f) =>
     [f.name, f.username, f.municipality, f.market_name].join(" ").toLowerCase().includes(search.toLowerCase())
   );
-  const initials = (name) => name.split(" ").map((n) => n[0]).slice(0, 2).join("").toUpperCase();
+  // NOTE: the stall photo the vendor sent when registering, loaded only while the profile is open.
+  const stallPhoto = useProtectedImage(viewing?.has_stall_photo ? `/auth/users/${viewing.id}/verification/vendor-stall/` : "");
   const formatDay = (value) => (value ? new Date(value).toLocaleDateString("en-PH") : "—");
   const vendorSuggestions = viewing ? suggestions.filter((s) => s.vendorId === viewing.id) : [];
 
@@ -1883,7 +1885,7 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
             <div className="pm-body">
               <aside className="pm-side">
                 <div className="profile-head">
-                  <div className="table-avatar profile-avatar">{initials(viewing.name)}</div>
+                  <VendorPhoto vendor={viewing} large />
                   <div>
                     <strong>{viewing.name}</strong>
                     <p>{viewing.municipality || "—"}</p>
@@ -1897,11 +1899,25 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
 
               <div className="pm-main">
                 <div className="profile-grid">
+                  <div className="profile-field"><span>Username</span><strong>{viewing.username}</strong></div>
+                  <div className="profile-field"><span>Contact Number</span><strong>{viewing.contact_number || "Not given"}</strong></div>
+                  <div className="profile-field"><span>Email</span><strong>{viewing.email || "Not given"}</strong></div>
+                  <div className="profile-field"><span>Permit Number</span><strong>{viewing.permit_number || "Not given"}</strong></div>
                   <div className="profile-field"><span>Registration Date</span><strong>{formatDay(viewing.date_joined)}</strong></div>
                   <div className="profile-field"><span>Market / Stall</span><strong>{viewing.market_name || "—"}{viewing.stall_number ? ` · ${viewing.stall_number}` : ""}</strong></div>
                   <div className="profile-field"><span>Price Suggestions</span><strong>{viewing.suggestion_count}</strong></div>
                   <div className="profile-field"><span>Last Submission</span><strong>{formatDay(viewing.last_submission)}</strong></div>
                 </div>
+
+                <div className="mini-head">Fish They Sell</div>
+                <p className="vendor-fish">{(viewing.species_sold || []).join(", ") || "Not chosen yet. The vendor adds them in My Profile."}</p>
+
+                {viewing.has_stall_photo && (
+                  <>
+                    <div className="mini-head">Market Stall</div>
+                    {stallPhoto ? <img className="vendor-stall" src={stallPhoto} alt={`Stall of ${viewing.name}`} /> : <p className="empty-row">Loading photo…</p>}
+                  </>
+                )}
 
                 <div className="mini-head">Recent Suggestions</div>
                 <div className="history-list">
@@ -1959,7 +1975,7 @@ function FisherfolkManagement({ fisherfolk, suggestions, loading, error }) {
                 <tr key={f.id}>
                   <td>
                     <div className="user-cell">
-                      <div className="table-avatar">{initials(f.name)}</div>
+                      <VendorPhoto vendor={f} />
                       <strong>{f.name}</strong>
                     </div>
                   </td>

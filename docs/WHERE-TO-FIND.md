@@ -39,6 +39,7 @@ Website: https://aquatimbang.pages.dev
 
 **Dashboard** (side menu):
 - Municipality list shows only active municipalities with prices (Cebu City for now)
+- **My Fish Today**: when a fish has no LGU price, **Compute my price** opens the Profit Helper
 - **My Pending Suggestions** card: press it to open My Suggested Prices
 
 **Fish Prices** (side menu) → **Price Trends** tab:
@@ -72,8 +73,16 @@ Website: https://aquatimbang.pages.dev
 ## 🏛 LGU Officer account
 
 **Price Recommendations** (side menu, under LGU OFFICER):
+- **Vendors' suggested price** column: each vendor's price and name, as soon as they send it
+- Under **Recommended**: where the price comes from (history, vendors, or both)
+- Buttons above the table: **All fish**, **With vendor prices**, **No price yet**
+- **Enter price**: gives a first price to a fish that has none (price seen at the market)
 - **Why?** beside a fish → "See the costs": the computation behind a price sent from the Profit Helper
   (Administrator: **Vendor Suggestions**, in the Reason column)
+
+**Vendor Management** (side menu, under FISH VENDORS):
+- The vendor's photo beside each name; **👁** opens the profile: contact, permit,
+  market stall and its photo, fish they sell, and recent suggestions
 
 **Fish Species Management** (side menu, under LGU OFFICER):
 - Table of registered fish with Edit, Activate/Deactivate and Remove

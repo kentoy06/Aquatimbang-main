@@ -93,6 +93,30 @@ straight trend line is shown: price = a + b × day.
   the price is published **without waiting for the LGU**. The Administrator
   sets these numbers in System Configuration.
 
+### 2a. "Where does the price come from if vendors don't use the system?"
+
+The recommended price never depends on vendors alone. The first line that
+applies is used (`price_from` in `recommend_price()`):
+
+| What the system has | Recommended price | Who publishes |
+|---|---|---|
+| Price history and enough agreeing vendors | (1 − weight) × history median + weight × vendors' median | Automatic |
+| Price history only, or too few vendors | Median of the latest 7 published prices | LGU |
+| No history, enough agreeing vendors | Vendors' median | Automatic |
+| No history, only a few vendors | Vendors' median, marked "Check before publishing" | LGU |
+| Nothing yet | None: the LGU enters the price seen at the market (canvass), with a reason | LGU |
+
+The **price history** is the DVMF price records imported by the LGU plus every
+price published since. A last price older than 7 days is marked "days old".
+
+A **vendor** whose fish has no LGU price can use the **Profit Helper**:
+suggested price = cost per kg × (1 + fair markup). It uses only the vendor's
+own costs, so it works without any LGU price.
+
+The LGU sees each vendor's suggested price in Price Recommendations as soon as
+it is sent. It is shown even when it is not yet counted in the recommended
+price (too few vendors agree), so one vendor cannot set the official price.
+
 ---
 
 ## 3. Fair Price Calculator: Profit Helper
