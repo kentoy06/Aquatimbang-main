@@ -37,6 +37,7 @@ import PagedTable from "./components/PagedTable.jsx";
 import FishNameField from "./components/FishNameField.jsx";
 import SimilarFishNames from "./components/SimilarFishNames.jsx";
 import { fishMergeNotifications, useFishMerges } from "./api/fishMerges.js";
+import NeedsAttention from "./components/NeedsAttention.jsx";
 import AutoReports from "./components/AutoReports.jsx";
 import { autoReportNotifications, useAutoReports } from "./api/autoReports.js";
 import NonFishItems from "./components/NonFishItems.jsx";
@@ -411,6 +412,12 @@ function Admin({ onLogout }) {
   // Phones: the menu slides in from the left.
   const [menuOpen, setMenuOpen] = useState(false);
   const [activePage, setActivePage] = useState("Dashboard");
+  // NOTE: the tab a "Needs your attention" item opens. Forgotten when the
+  // admin leaves that page, so the side menu opens the usual first tab.
+  const [startAt, setStartAt] = useState(null);
+  const openAt = (page, tab) => { setStartAt(tab ? { page, tab } : null); setActivePage(page); };
+  const startTab = startAt?.page === activePage ? startAt.tab : undefined;
+  useEffect(() => { setStartAt((s) => (s && s.page !== activePage ? null : s)); }, [activePage]);
   const [toast, setToast] = useState("");
 
   // Tracks whether user accounts are loading from Django.
@@ -709,7 +716,7 @@ useEffect(() => {
       case "User Management":
         return (
           <UserManagement
-            notify={notify}
+            notify={notify} startTab={startTab}
             municipalities={municipalities.filter((m) => m.status === "Active")}
             loading={usersLoading || databaseUsersLoading}
             loadError={usersError || databaseUsersError}
@@ -742,6 +749,7 @@ useEffect(() => {
       case "Price Records":
         return (
           <PriceRecords
+            startTab={startTab}
             priceRecords={priceRecords} error={priceRecordsError}
             species={species} municipalities={municipalities}
             onChanged={reloadData} notify={notify}
@@ -805,7 +813,7 @@ useEffect(() => {
             publishedRecords={publishedRecords}
             municipalities={municipalities}
             logs={logs}
-            goTo={setActivePage}
+            goTo={setActivePage} openAt={openAt} unread={unreadMessages} fishMerges={fishMerges}
             adminName={adminName}
             pendingRegistrations={pendingRegistrations}
             usersLoading={usersLoading}
@@ -926,6 +934,9 @@ function Dashboard({
   municipalities,
   logs,
   goTo,
+  openAt,
+  unread,
+  fishMerges,
   adminName,
   pendingRegistrations,
   databaseUsers,
@@ -969,6 +980,8 @@ function Dashboard({
         </div>
         <div className="welcome-fish">🐟</div>
       </div>
+
+      <NeedsAttention unread={unread} fishMerges={fishMerges} onOpen={openAt} />
 
       <div className="stats-grid">
         <div className="stat-card clickable" onClick={() => goTo("User Management")}>
@@ -1442,10 +1455,11 @@ function UserManagement({
   setPendingRegistrations,
   databaseUsers,
   setDatabaseUsers,
+  startTab = "All Users",
 }) {
   // NOTE: tabs are All Users, Inactive, then Pending Approval last (on request);
   // the page opens on All Users. The red number still shows pending sign-ups.
-  const [tab, setTab] = useState("All Users");
+  const [tab, setTab] = useState(startTab);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("All Roles");
   const [viewing, setViewing] = useState(null);
@@ -2970,8 +2984,8 @@ function MunicipalityMarket({ municipalities, onChanged, notify }) {
    PRICE RECORDS
    ================================================================ */
 
-function PriceRecords({ priceRecords, error, species, municipalities, onChanged, notify }) {
-  const [tab, setTab] = useState("Latest Day");
+function PriceRecords({ priceRecords, error, species, municipalities, onChanged, notify, startTab = "Latest Day" }) {
+  const [tab, setTab] = useState(startTab);
   const [search, setSearch] = useState("");
   const [speciesFilter, setSpeciesFilter] = useState("All Species");
   const [municipalityFilter, setMunicipalityFilter] = useState("All Municipalities");

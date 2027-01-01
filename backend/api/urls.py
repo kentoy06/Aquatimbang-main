@@ -58,6 +58,7 @@ from .views import (
     spoilage_rate,
     reports,
     auto_reports,
+    needs_attention,
     refresh_auto_report,
     pending_registrations,
     registration_options,
@@ -307,6 +308,8 @@ urlpatterns = [
     path("price-alerts/", price_alerts, name="price-alerts"),
     path("spoilage-rate/", spoilage_rate, name="spoilage-rate"),
 
+    # The Administrator's "Needs your attention" list.
+    path("needs-attention/", needs_attention, name="needs-attention"),
     # Weekly and monthly reports made by the system.
     path("auto-reports/", auto_reports, name="auto-reports"),
     path("auto-reports/<int:report_id>/refresh/", refresh_auto_report, name="refresh-auto-report"),
