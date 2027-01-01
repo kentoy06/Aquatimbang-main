@@ -581,6 +581,22 @@ slow mobile data → better market information.
 
 ---
 
+## 5e. Vendor pages design (Vendor Registrations, Vendor Management)
+
+Design only, no formula. The emoji (📋, 🔍, 👁, ↻, ▼) were replaced with
+the system's own line icons (`src/components/Icon.jsx`), and the pages now
+use the same pieces as the Fish Species page: the icon tile, rounded
+"pill" buttons and the theme colours (navy, aqua, orange). Added: a
+friendly empty state, totals beside the title (vendors, active, online
+now), the vendor's photo or initials in the registrations table, document
+buttons with a file icon, and a labelled **View** button. Colours still
+mean the same thing: green = approve, red = reject.
+
+**Goal:** a consistent, easy-to-read interface helps officers check vendor
+accounts carefully → trust and transparency.
+
+---
+
 ## 6. What already runs on its own (automation)
 
 | Task | How it is automated | File |

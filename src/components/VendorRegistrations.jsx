@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from "react";
+import Icon from "./Icon.jsx";
+import { VendorPhoto } from "./UserAvatar.jsx";
 import { apiUrl, authHeaders } from "../api/config.js";
 import { ApplicantSummary, ApprovalGuidelines, itemsToLookAt, VerificationChecklist, criteriaFor } from "./ApplicantReview.jsx";
 import PagedTable from "./PagedTable.jsx";
@@ -105,7 +107,7 @@ function VendorRegistrations({ notify, onReviewed }) {
           <h2>Vendor Registrations</h2>
           <p>Review Fish Vendor registrations from your municipality before they can log in.</p>
         </div>
-        <button className="secondary-btn" onClick={() => setReloadKey((k) => k + 1)}>↻ Refresh</button>
+        <button className="secondary-btn icon-btn" onClick={() => setReloadKey((k) => k + 1)}><Icon name="refresh" size={16} />Refresh</button>
       </div>
 
       <ApprovalGuidelines roles={["Fish Vendor"]} />
@@ -115,7 +117,7 @@ function VendorRegistrations({ notify, onReviewed }) {
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="review-title">
             <div className="modal-head">
               <h3 id="review-title">{action === "approve" ? "Approve" : "Reject"} {name(reviewing)}</h3>
-              <button className="modal-close" onClick={() => setReviewing(null)} aria-label="Close">✕</button>
+              <button className="modal-close" onClick={() => setReviewing(null)} aria-label="Close"><Icon name="x" size={18} /></button>
             </div>
 
             <ApplicantSummary
@@ -164,7 +166,14 @@ function VendorRegistrations({ notify, onReviewed }) {
               ) : error ? (
                 <tr><td colSpan="8" className="empty-row">{error}</td></tr>
               ) : pending.length === 0 ? (
-                <tr><td colSpan="8" className="empty-row">No pending vendor registrations in your municipality.</td></tr>
+                <tr><td colSpan="8" className="empty-row">
+                  {/* NOTE: friendly empty state with an icon, the same on every vendor page. */}
+                  <div className="empty-state">
+                    <span className="empty-state-icon" aria-hidden="true"><Icon name="inbox" size={24} /></span>
+                    <b>No pending registrations</b>
+                    <small>New Fish Vendor sign-ups from your municipality will appear here for approval.</small>
+                  </div>
+                </td></tr>
               ) : (
                 pending.map((account) => {
                   const details = account.verification?.details || {};
@@ -172,8 +181,14 @@ function VendorRegistrations({ notify, onReviewed }) {
                   return (
                     <tr key={account.id}>
                       <td>
-                        <strong>{name(account)}</strong>
-                        <small style={{ display: "block", color: "#667085" }}>{account.email} · {account.contact_number || "no contact"}</small>
+                        {/* NOTE: photo (or initials) beside the name, like Vendor Management. */}
+                        <div className="user-cell">
+                          <VendorPhoto vendor={{ id: account.id, name: name(account), has_photo: Boolean(documents.profile_photo) }} />
+                          <span>
+                            <strong>{name(account)}</strong>
+                            <small style={{ display: "block", color: "#667085" }}>{account.email} · {account.contact_number || "no contact"}</small>
+                          </span>
+                        </div>
                       </td>
                       <td>
                         {/* NOTE: files and duplicates already checked by the system; press Approve or Reject to read the details. */}
@@ -188,8 +203,8 @@ function VendorRegistrations({ notify, onReviewed }) {
                       <td>
                         <div className="action-buttons" style={{ flexWrap: "wrap" }}>
                           {DOCUMENTS.filter((d) => documents[d.key]).map((d) => (
-                            <button key={d.type} className="secondary-btn" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => openDocument(account.id, d.type, notify)}>
-                              {d.label}
+                            <button key={d.type} type="button" className="doc-chip" onClick={() => openDocument(account.id, d.type, notify)}>
+                              <Icon name="file" size={14} />{d.label}
                             </button>
                           ))}
                           {!DOCUMENTS.some((d) => documents[d.key]) && <span className="muted-text">None uploaded</span>}
@@ -198,8 +213,8 @@ function VendorRegistrations({ notify, onReviewed }) {
                       <td>{formatDate(account.registered_at)}</td>
                       <td>
                         <div className="action-buttons">
-                          <button className="approve" onClick={() => open(account, "approve")}>Approve</button>
-                          <button className="reject" onClick={() => open(account, "reject")}>Reject</button>
+                          <button className="approve icon-btn" onClick={() => open(account, "approve")}><Icon name="checkmark" size={15} />Approve</button>
+                          <button className="reject icon-btn" onClick={() => open(account, "reject")}><Icon name="x" size={15} />Reject</button>
                         </div>
                       </td>
                     </tr>
