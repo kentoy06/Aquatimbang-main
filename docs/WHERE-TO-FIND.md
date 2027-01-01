@@ -146,6 +146,12 @@ The same **Not fish** and **Duplicate names** cards and pop-ups are at the top.
 - Same as the LGU page: "Update now" and the Auto badges
 - **Add Closed Fishing Season → Fish Covered**: a searchable dropdown (chosen fish as small chips); the seasons table shows 2 fish and "+N more"
 
+**Reports Management** (side menu, under REPORTS):
+- **Automatic Reports** (top): weekly and monthly reports made by the system.
+  **View** (with **Update**), **PDF**, **Excel**; buttons for All, Weekly, Monthly
+- The **bell** tells when a new weekly or monthly report is ready
+- **Other Reports**: the reports exported by hand; **Generated Reports**: every download
+
 **User Management** (side menu): tabs are **All Users**, **Inactive**, then **Pending Approval** last (opens on All Users)
 
 **Fish Species** (side menu): long descriptions are cut to 2 lines (full text on hover or with the 👁 eye button, which opens a window with larger text); shorter card text

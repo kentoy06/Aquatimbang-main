@@ -41,9 +41,10 @@ async function buildPdf({ title, subtitle, columns, rows, filename }) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(102, 112, 133);
-  const lines = [subtitle, `Generated ${generated}${generatedBy() ? ` by ${generatedBy()}` : ""}`, `${rows.length} row${rows.length === 1 ? "" : "s"}`]
+  const lines = [...[].concat(subtitle), `Generated ${generated}${generatedBy() ? ` by ${generatedBy()}` : ""}`, `${rows.length} row${rows.length === 1 ? "" : "s"}`]
     .filter(Boolean)
-    .map(pdfText);
+    .map(pdfText)
+    .flatMap((line) => doc.splitTextToSize(line, pageWidth - 80)); // long lines wrap
   doc.text(lines, 40, 82);
 
   autoTable(doc, {
@@ -103,7 +104,7 @@ export async function buildXlsx({ title, subtitle = "", columns, rows, filename,
   const info = [
     ["AquaTimbang", { bold: true, size: 16, color: { argb: teal } }],
     [title, { bold: true, size: 13, color: { argb: "FF1D2939" } }],
-    subtitle ? [subtitle, { size: 10, color: { argb: "FF667085" } }] : null,
+    ...[].concat(subtitle).filter(Boolean).map((line) => [line, { size: 10, color: { argb: "FF667085" } }]),
     [`Generated ${generated}${generatedBy() ? ` by ${generatedBy()}` : ""} · ${rows.length} row${rows.length === 1 ? "" : "s"}`, { size: 10, color: { argb: "FF667085" } }],
   ].filter(Boolean);
   info.forEach(([text, font]) => {
@@ -179,10 +180,12 @@ function buildCsv({ columns, rows, filename }) {
  * format:     "PDF", "XLSX" (formatted Excel) or "CSV"
  * reportType: e.g. "Price History Report"
  * parameters: filters used, e.g. { species: "Galunggong" }
+ * subtitle:   one line, or a list of lines, above the table
+ * fileDate:   date in the file name (default today)
  * columns:    header labels; rows: arrays of cell values
  */
-export async function exportReport({ format, reportType, parameters = {}, subtitle = "", columns, rows }) {
-  const stamp = new Date().toLocaleDateString("en-CA");
+export async function exportReport({ format, reportType, parameters = {}, subtitle = "", fileDate = "", columns, rows }) {
+  const stamp = fileDate || new Date().toLocaleDateString("en-CA");
   const base = `${reportType.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_${stamp}`;
   if (format === "PDF") {
     await buildPdf({ title: reportType, subtitle, columns, rows, filename: `${base}.pdf` });

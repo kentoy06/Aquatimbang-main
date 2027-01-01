@@ -1739,3 +1739,26 @@ class FileCheck(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class AutoReport(models.Model):
+    """
+    NOTE: a weekly or monthly report made by the system (auto_reports.py).
+    The numbers are saved, so an old report does not change by itself.
+    """
+
+    KIND_CHOICES = [("weekly", "Weekly"), ("monthly", "Monthly")]
+
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    start = models.DateField()
+    end = models.DateField()
+    data = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-end", "kind"]
+        constraints = [models.UniqueConstraint(fields=["kind", "start"], name="one_auto_report_per_period")]
+
+    def __str__(self):
+        return f"{self.kind} {self.start} to {self.end}"

@@ -2951,3 +2951,13 @@ html[data-theme="dark"] :is(.guidelines-pill, .page-stats span, .doc-chip, .cont
 .price-change { display: inline-block; justify-self: start; align-self: flex-start; width: fit-content; margin: 2px 0; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
 .price-change.up { background: #fef3f2; color: #b42318; }
 .price-change.down { background: #ecfdf3; color: #067647; }
+
+/* NOTE: weekly and monthly reports made by the system (Admin, Reports Management). */
+.auto-reports { margin-bottom: 20px; }
+.modal.auto-report-modal { max-width: 860px; width: calc(100% - 32px); }
+.auto-report-modal .profile-grid { margin-bottom: 16px; }
+.auto-report-note { margin: 12px 0; font-size: 13px; line-height: 1.5; color: #475467; }
+.auto-report-buttons { justify-content: flex-end; flex-wrap: wrap; }
+.auto-report-modal .profile-field strong span { display: inline; margin: 0; font: inherit; }
+.auto-report-modal .profile-field .rec-up { color: #b42318; }
+.auto-report-modal .profile-field .rec-down { color: #067647; }

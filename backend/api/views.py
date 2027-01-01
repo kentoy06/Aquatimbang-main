@@ -80,6 +80,9 @@ def start_session(user, profile, extra=None):
     if profile.role.name in ("LGU Officer", "Administrator"):
         from .fish_merge import auto_merge_names
         auto_merge_names()
+    # NOTE: make the weekly and monthly reports that are due (auto_reports.py).
+    from .auto_reports import make_reports_once_a_day
+    make_reports_once_a_day()
     return Response(
         {
             "message": "Login successful.",
@@ -4613,6 +4616,46 @@ def reports(request):
         row_count=row_count,
     )
     return Response(report_row(report), status=status.HTTP_201_CREATED)
+
+
+def auto_report_row(report):
+    from .auto_reports import period_label
+    return {
+        "id": report.pk, "kind": report.kind, "start": report.start, "end": report.end,
+        "period": period_label(report.kind, report.start, report.end), "data": report.data,
+        "created_at": report.created_at, "updated_at": report.updated_at,
+    }
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def auto_reports(request):
+    """NOTE: the weekly and monthly reports made by the system, newest first (Administrator)."""
+    from .auto_reports import make_missing_reports
+    from .models import AutoReport
+    refused = require_admin(request)
+    if refused:
+        return refused
+    make_missing_reports()
+    return Response([auto_report_row(r) for r in AutoReport.objects.all()[:120]])
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def refresh_auto_report(request, report_id):
+    """Compute one automatic report again, e.g. after late prices were imported."""
+    from .auto_reports import build
+    from .models import AutoReport
+    refused = require_admin(request)
+    if refused:
+        return refused
+    report = AutoReport.objects.filter(pk=report_id).first()
+    if report is None:
+        return Response({"message": "Report not found."}, status=status.HTTP_404_NOT_FOUND)
+    report.data = build(report.kind, report.start, report.end)
+    report.save(update_fields=["data", "updated_at"])
+    log_activity(request.user, "updated", "AutoReport", report.pk, str(report))
+    return Response(auto_report_row(report))
 
 
 # ============================================================
