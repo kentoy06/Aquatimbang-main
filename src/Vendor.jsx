@@ -26,6 +26,7 @@ import AccountProfile, { ProfileProgress } from "./components/AccountProfile.jsx
 import ProfitHelper from "./components/ProfitHelper.jsx";
 import LeftoverLog from "./components/LeftoverLog.jsx";
 import KilosLeftCard from "./components/KilosLeft.jsx";
+import { usePriceAlerts } from "./api/priceAlerts.js";
 import { ScanFishButton } from "./components/ScanFish.jsx";
 import { FISH_SCANNER } from "./features.js";
 import { buildXlsx } from "./api/reportExport.js";
@@ -263,7 +264,8 @@ useEffect(() => {
   const openFish = (id) => setFishInfoId(String(id));
 
   const { announcements } = useAnnouncements(0, { live: true });
-  const notifications = buildVendorNotifications(mySuggestions, publishedPrices, announcements);
+  const priceAlerts = usePriceAlerts([...myFish].sort().join(","));
+  const notifications = buildVendorNotifications(mySuggestions, publishedPrices, announcements, priceAlerts, (text, vars) => translate(language, text, vars));
   // Seen / dismissed notifications are remembered per user on this device.
   const { dismissed: dismissedNotifs, setDismissed: setDismissedNotifs, seen: seenNotifs, markSeen: markNotifsSeen, unread: unread } = useNotificationState(notifications);
   // The bell opens Notifications; pressing it again goes back to the page you were on.
@@ -390,7 +392,7 @@ useEffect(() => {
       case "Help / How to Use":
         return <HelpPage />;
       default:
-        return <LiveVendorDashboard records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} vendorName={identity.name} goTo={setActivePage} mySuggestions={mySuggestions} species={registeredFishSpecies} myFish={myFish} onFishClick={openFish} announcements={announcements} notify={notify} />;
+        return <LiveVendorDashboard records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} vendorName={identity.name} goTo={setActivePage} mySuggestions={mySuggestions} species={registeredFishSpecies} myFish={myFish} onFishClick={openFish} announcements={announcements} notify={notify} priceAlerts={priceAlerts} />;
     }
   };
 
@@ -579,12 +581,27 @@ function MyFishCard({ account, species, notify }) {
   );
 }
 
-function buildVendorNotifications(mySuggestions, publishedPrices = [], announcements = []) {
+const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+
+function buildVendorNotifications(mySuggestions, publishedPrices = [], announcements = [], priceAlerts = [], t = (text) => text) {
   const notifs = [];
   let id = 1;
 
   announcements.filter((a) => a.is_active).forEach((a) => {
     notifs.push({ id: `announcement-${a.id}`, key: `announcement-${a.id}`, type: "info", title: `📢 ${a.title}`, detail: a.message, at: a.created_at, announcement: a });
+  });
+
+  // NOTE: a fish the vendor sells changed price a lot (see backend/api/price_alerts.py).
+  // The key has the date and price, so each change is told once.
+  priceAlerts.forEach((a) => {
+    const key = `price-change-${a.fish_species}-${a.date}-${a.price}`;
+    const up = a.percent > 0;
+    const vars = { fish: a.fish_name, pct: Math.abs(a.percent), from: peso(a.from_price), to: peso(a.price), since: shortDate(a.from_date), market: a.market };
+    notifs.push({
+      id: key, key, type: "warning", page: "Current Fish Prices", at: a.date,
+      title: up ? t("▲ {fish} is up {pct}%", vars) : t("▼ {fish} is down {pct}%", vars),
+      detail: `${t("From {from} to {to} per kg since {since}.", vars)}${a.market ? ` ${a.market}.` : ""} ${t("Check your selling price.")}`,
+    });
   });
 
   mySuggestions.forEach((s) => {
@@ -1731,13 +1748,14 @@ function LivePublishedPrices({ records, loading, error, municipality, onMunicipa
     </PagedTable></div>}
   </>;
 }
-function LiveVendorDashboard({ records, loading, error, municipality, onMunicipalityChange, availableMunicipalities, defaultMunicipality, vendorName, goTo, mySuggestions, species = [], myFish = [], onFishClick, announcements = [], notify }) {
+function LiveVendorDashboard({ records, loading, error, municipality, onMunicipalityChange, availableMunicipalities, defaultMunicipality, vendorName, goTo, mySuggestions, species = [], myFish = [], onFishClick, announcements = [], notify, priceAlerts = [] }) {
   const t = useT();
   const rows = latestPublishedRows(records, municipality);
   // The vendor's own fish, with the latest price in the selected municipality.
   const myFishRows = myFish.map((id) => ({
     fish: species.find((f) => String(f.id) === id) || { id, name: "" },
     price: rows.find((r) => String(r.fish_species) === id),
+    alert: priceAlerts.find((a) => String(a.fish_species) === id),
   })).filter((item) => item.fish.name || item.price);
   const average = rows.length ? rows.reduce((sum, r) => sum + Number(r.price_per_kg), 0) / rows.length : null;
   const pending = mySuggestions.filter((s) => s.status === "Submitted").length;
@@ -1776,12 +1794,18 @@ function LiveVendorDashboard({ records, loading, error, municipality, onMunicipa
         </div>
       ) : (
         <div className="my-fish-grid">
-          {myFishRows.map(({ fish, price }) => (
+          {myFishRows.map(({ fish, price, alert }) => (
             <button type="button" key={fish.id} className="my-fish-card" onClick={() => onFishClick(fish.id)}>
               <FishThumb fish={fish} size={56} />
               <span className="my-fish-text">
                 <strong>{fish.name || price?.fish_name}</strong>
                 <span className="my-fish-price">{price ? `${peso(price.price_per_kg)} / kg` : t("No published price yet")}</span>
+                {/* NOTE: shown for 7 days after a big change (price_alerts.py). */}
+                {alert && (
+                  <span className={`price-change ${alert.percent > 0 ? "up" : "down"}`}>
+                    {alert.percent > 0 ? "▲" : "▼"} {t("{pct}% since {since}", { pct: Math.abs(alert.percent), since: shortDate(alert.from_date) })}
+                  </span>
+                )}
                 {price && <small>{t("AS OF")} {price.recorded_date}{municipality ? "" : ` · ${price.municipality_name}`}</small>}
               </span>
             </button>

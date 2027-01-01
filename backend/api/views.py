@@ -4543,6 +4543,16 @@ def spoilage_rate(request):
     return Response(expected_unsold(request.user, species, request.query_params.get("condition", "")))
 
 
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def price_alerts(request):
+    """NOTE: big price changes of the fish this vendor sells (formula in price_alerts.py)."""
+    from .price_alerts import alerts_for
+    if approved_role(request.user) != "Fish Vendor":
+        return Response({"message": "Price alerts are for Fish Vendors."}, status=status.HTTP_403_FORBIDDEN)
+    return Response(alerts_for(request.user.aquatimbang_profile))
+
+
 # ============================================================
 # GENERATED REPORTS LOG (UC-5, Table 22)
 # ============================================================

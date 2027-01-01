@@ -4128,3 +4128,46 @@ class EndOfDayAutofillTests(TestCase):
         merge_fish(self.fish, other)
         self.assertEqual([(r["fish_name"], r["kg_bought"]) for r in client.get(self.PENDING).data],
                          [("Alumahang Dagat", 7.0), ("Alumahang Dagat", 10.0)])
+
+
+class PriceAlertTests(TestCase):
+    """NOTE: a vendor is told when a fish they sell changes price a lot."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+
+    def price(self, fish, days_ago, amount, **extra):
+        return PriceRecord.objects.create(**{"fish_species": fish, "municipality": self.cebu, "price_per_kg": Decimal(amount), "status": "published",
+                                             "recorded_date": timezone.localdate() - _timedelta(days=days_ago), **extra})
+
+    def alerts(self, user=None):
+        response = self.api(user or self.vendors[0]).get("/api/price-alerts/")
+        self.assertEqual(response.status_code, 200)
+        return [(a["fish_name"], a["from_price"], a["price"], a["percent"]) for a in response.data["results"]]
+
+    def test_slow_and_sudden_changes(self):
+        from datetime import date
+        from .price_alerts import find_changes
+        days = [date(2026, 1, d) for d in range(1, 8)]
+        found = find_changes(list(zip(days, [200, 210, 220, 228, 230, 228, 180])), 12)
+        self.assertEqual([(c["from_price"], c["price"], c["percent"]) for c in found], [(200, 228, 14.0), (228, 180, -21.1)])
+        self.assertEqual(find_changes(list(zip(days, [200, 205, 198, 203])), 12), [])
+
+    def test_only_own_fish_published_and_recent(self):
+        from .models import FishVendorVerification, Market
+        check = FishVendorVerification.objects.create(profile=self.vendors[0].aquatimbang_profile, market_name="Pasil", stall_number="1")
+        other, old = FishSpecies.objects.create(name="Bangus"), FishSpecies.objects.create(name="Tilapia")
+        check.species_sold.add(self.fish, old)
+        pasil = Market.objects.create(name="Pasil Fish Market", municipality=self.cebu)
+        self.price(self.fish, 3, "200")
+        self.price(other, 3, "100"), self.price(other, 1, "150")
+        self.price(old, 20, "100"), self.price(old, 12, "150")
+        self.price(self.fish, 2, "400", status="rejected")
+        self.assertEqual(self.alerts(), [])
+        # The older price had no market; it still counts for the usual market.
+        rise = self.price(self.fish, 0, "236", market=pasil)
+        self.assertEqual(self.alerts(), [("Alumahan", 200.0, 236.0, 18.0)])
+        self.assertEqual(self.alerts(self.vendors[1]), [])  # has not chosen any fish
+        PriceRecord.objects.filter(pk=rise.pk).update(status="withdrawn")
+        self.assertEqual(self.alerts(), [])
+        lgu = self.make("lgu_alert", Role.objects.get_or_create(name="LGU Officer")[0])
+        self.assertEqual(self.api(lgu).get("/api/price-alerts/").status_code, 403)

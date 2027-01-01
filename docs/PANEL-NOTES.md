@@ -349,6 +349,27 @@ be tens of thousands of records. Three fixes keep the page responsive
   difference % = (your price − current price) ÷ current price × 100.
   **Goal:** the vendor sees the evidence before suggesting (transparency).
 
+### 5-6. Price change alerts for vendors (`backend/api/price_alerts.py`)
+
+The bell tells a vendor when the official price of a fish they sell changed a
+lot, so they do not have to check every price every day.
+
+- **change %** = (new price − reference price) ÷ reference price × 100
+- Alert when the change, up or down, is **12% or more**. This is the
+  "Unusual price difference" setting, which the LGU and Administrator can change.
+- **Reference price** = the price at the last alert (it starts at the first price
+  since the 1st of last month). This also catches slow changes:
+  ₱200 → ₱210 (+5%) → ₱220 (+10%) → ₱228 (**+14%, alert**). Comparing only with
+  yesterday would miss it.
+- Only published prices, in the vendor's municipality, for the fish in
+  **My Profile → Fish I Sell**. Each market is compared with itself.
+- Each change is told once; the mark on My Fish Today stays for 7 days.
+- Nothing is stored, so a corrected or withdrawn price corrects the alert.
+- **Limit:** the alert is inside AquaTimbang (bell and Dashboard). It is not a
+  text message, so the vendor sees it when the website is open.
+
+---
+
 ## 5a. Fish Species Management keeps your page
 
 **Files:** `src/components/PagedTable.jsx` (prop `resetKey`), `src/Lgu.jsx`
@@ -628,6 +649,7 @@ accounts carefully → trust and transparency.
 | Sorting normal prices for "Publish all" | One button publishes the normal ones; unusual ones are left for a person (section 2b) | `reason_mining.py` (`publish_check`) |
 | First check of new vendor registrations | Files, reused pictures and duplicate accounts are checked when the list opens (section 6a) | `registration_checks.py` |
 | Kilos bought and condition in the end-of-day record | Remembered from the Profit Helper; the vendor enters only the kilos left (section 3a) | `spoilage.py` (`remember_batch`) |
+| Telling vendors about big price changes | Alert in the bell and on My Fish Today at 12% or more (section 5-6) | `price_alerts.py` |
 | Merging clear double fish names | When an officer logs in and after an import, with Undo (section 5b) | `fish_merge.py` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
@@ -638,7 +660,6 @@ accounts carefully → trust and transparency.
 | Task today | Who | Idea |
 |---|---|---|
 | Remembering to record leftovers | Vendor | Reminder notification at closing time |
-| Checking whether the price changed | Vendor | Notification when a fish they sell moves by a set % |
 | Typing a new fuel price | LGU | Read it from an official source, if one offers data a program can read |
 | Making weekly or monthly reports | LGU, Administrator | Create them on a schedule |
 
