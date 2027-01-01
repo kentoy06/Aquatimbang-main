@@ -231,8 +231,20 @@ condition. Which records are used:
 very fresh 3%, fresh 5%, fair 15%, poor 30%, with a "basis" text to fill in
 after the team's vendor survey.
 
-**End-of-day record:** at closing the vendor enters kilos bought today, kilos
-left unsold or spoiled, and the condition. Rules: kilos left can't be more than
+**End-of-day record (no typing twice):** the vendor already typed the kilos
+bought and the condition in the Profit Helper that morning. The system remembers
+them (`DailyBatch`), so at closing it asks only **"How many kilos are left?"**,
+or the vendor presses **All sold** (0 kg left).
+
+- It appears on the vendor's Dashboard and in the Profit Helper, for fish
+  computed today or yesterday that has no record yet.
+- If the vendor computes the same fish again that day, the latest kilos count.
+  **Not correct? Change** opens the full form.
+- Without a Profit Helper computation, the vendor types everything as before.
+- The remembered kilos are private to the vendor and are removed after a few days.
+- **Goal:** less typing means more records, so the expected unsold %, and the
+  fair price built on it, come from real data.
+Rules: kilos left can't be more than
 kilos bought, the date must be within the last 30 days. Each record makes the %
 more accurate for that vendor (the system learns from real data, not guesses).
 
@@ -615,6 +627,7 @@ accounts carefully → trust and transparency.
 | Usual costs in the Profit Helper | Filled in from the last batch sent | `ProfitHelper.jsx` |
 | Sorting normal prices for "Publish all" | One button publishes the normal ones; unusual ones are left for a person (section 2b) | `reason_mining.py` (`publish_check`) |
 | First check of new vendor registrations | Files, reused pictures and duplicate accounts are checked when the list opens (section 6a) | `registration_checks.py` |
+| Kilos bought and condition in the end-of-day record | Remembered from the Profit Helper; the vendor enters only the kilos left (section 3a) | `spoilage.py` (`remember_batch`) |
 | Merging clear double fish names | When an officer logs in and after an import, with Undo (section 5b) | `fish_merge.py` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
@@ -624,7 +637,6 @@ accounts carefully → trust and transparency.
 
 | Task today | Who | Idea |
 |---|---|---|
-| End-of-day record: typing kilos bought again | Vendor | Fill in kilos and condition from today's Profit Helper batch; ask only "How many kilos are left?" |
 | Remembering to record leftovers | Vendor | Reminder notification at closing time |
 | Checking whether the price changed | Vendor | Notification when a fish they sell moves by a set % |
 | Typing a new fuel price | LGU | Read it from an official source, if one offers data a program can read |

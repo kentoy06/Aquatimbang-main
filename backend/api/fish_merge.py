@@ -85,7 +85,7 @@ def _log(user, action, fish, details):
 @transaction.atomic
 def merge_fish(source, target, user=None, reason="", automatic=False):
     """Merge `source` into `target`, delete `source`, and save what is needed for Undo."""
-    from .models import (ClosedFishingSeason, DifferentFish, FishMerge, FishScanPhoto, FishVendorVerification,
+    from .models import (ClosedFishingSeason, DailyBatch, DifferentFish, FishMerge, FishScanPhoto, FishVendorVerification,
                          LeftoverRecord, PriceRecord, VendorPriceSuggestion, WeightEntry)
 
     moved = {label: list(model.objects.filter(**{field: source}).values_list("pk", flat=True))
@@ -112,6 +112,10 @@ def merge_fish(source, target, user=None, reason="", automatic=False):
         "scientific_name": target.scientific_name if target.scientific_name != before["scientific_name"] else "",
         "photo": (target.photo.name or "") if (target.photo.name or "") != before["photo"] else "",
     }
+    # Kilos bought today under the old name; kept unless the same vendor also has the other name that day.
+    for batch in DailyBatch.objects.filter(fish_species=source):
+        if not DailyBatch.objects.filter(user=batch.user, fish_species=target, date=batch.date).exists():
+            DailyBatch.objects.filter(pk=batch.pk).update(fish_species=target)
     # A person who merges two names they once separated has changed their mind.
     DifferentFish.objects.filter(**_pair_keys(source.name, target.name)).delete()
     # An earlier merge into `source` now belongs to `target`.

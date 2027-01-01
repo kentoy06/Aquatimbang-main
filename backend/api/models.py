@@ -1473,6 +1473,29 @@ class LeftoverRecord(models.Model):
         return f"{self.user.username} {self.date}: {self.kg_left}/{self.kg_bought} kg {self.fish_species.name} left"
 
 
+class DailyBatch(models.Model):
+    """
+    NOTE: the fish a vendor bought today, remembered from the Profit Helper
+    (kilos and condition), so the end-of-day record asks only "How many kilos
+    are left?". One row per vendor, fish and day: the latest computation of
+    the day counts. Only the vendor sees it; removed after a few days
+    (see spoilage.remember_batch).
+    """
+
+    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, related_name="daily_batches")
+    fish_species = models.ForeignKey(FishSpecies, on_delete=models.CASCADE, related_name="daily_batches")
+    date = models.DateField()
+    kg_bought = models.DecimalField(max_digits=10, decimal_places=2)
+    condition = models.CharField(max_length=12, choices=LeftoverRecord.CONDITION_CHOICES, default=LeftoverRecord.CONDITION_FRESH)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "fish_species", "date"], name="one_batch_per_fish_per_day")]
+
+    def __str__(self):
+        return f"{self.user.username} {self.date}: {self.kg_bought} kg {self.fish_species.name}"
+
+
 class ReportLog(models.Model):
     """Every report exported by an LGU Officer or Administrator (Table 22)."""
 

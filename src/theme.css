@@ -2926,3 +2926,23 @@ label.bulk-title, label.bulk-row { cursor: pointer; }
 .modal-close .ui-icon { display: block; }
 
 html[data-theme="dark"] :is(.guidelines-pill, .page-stats span, .doc-chip, .content .search-box.search-field) { background: transparent; }
+
+/* NOTE: "How many kilos are left?" (vendor Dashboard and Profit Helper). */
+.kilos-left-card { margin-bottom: 20px; }
+.kilos-left-card h3 { display: flex; align-items: center; gap: 8px; }
+.kilos-left { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: end; padding: 14px 16px; margin-bottom: 14px; border: 1px solid #cfe7ee; border-radius: 12px; background: #f3fbfd; }
+.kilos-left-card .kilos-left { margin: 0 18px 14px; }
+.kilos-left-batch { display: grid; justify-items: start; gap: 2px; align-self: center; font-size: 15px; color: #344054; }
+.kilos-left-batch strong { font-size: 17px; color: var(--ink); }
+.kilos-left-batch .text-btn { padding: 4px 0; font-size: 13.5px; }
+.kilos-left-form label { display: block; margin-bottom: 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.kilos-left-controls { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.content .kilos-left .input-with-unit { display: flex; align-items: center; width: 130px; border: 1px solid #cfdbe6; border-radius: 8px; background: #fff; overflow: hidden; }
+.content .kilos-left .input-with-unit input { flex: 1; width: 100%; min-width: 0; height: 44px; padding: 0 12px; border: 0; border-radius: 0; outline: 0; box-shadow: none; font-size: 17px; }
+.content .kilos-left .input-with-unit:focus-within { border-color: var(--ocean); box-shadow: 0 0 0 3px rgba(23, 105, 143, 0.15); }
+.kilos-left > small { grid-column: 1 / -1; margin: 0; }
+.leftover-done { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 0 0 12px; font-size: 14.5px; }
+.leftover-done > span { display: inline-flex; align-items: center; gap: 6px; color: #067647; font-weight: 600; }
+.leftover-tip { margin: 0 0 12px; font-size: 13.5px; color: #475467; }
+.leftover-cancel { margin-left: 8px; }
+@media (max-width: 640px) { .kilos-left { grid-template-columns: minmax(0, 1fr); } .content .kilos-left .input-with-unit { flex: 1 1 110px; } }

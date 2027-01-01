@@ -92,3 +92,31 @@ def expected_unsold(user, species, condition, today=None):
     default = getattr(SystemSetting.load(), DEFAULT_FIELDS[condition])
     return {"percent": float(Decimal(default)), "source": "default", "records": 0, "kg_bought": 0,
             "days": RECENT_DAYS, "condition": condition}
+
+
+BATCH_DAYS = 2  # today and yesterday can still be recorded from the saved batch
+
+
+def remember_batch(user, species, kilos, condition):
+    """
+    NOTE: called each time the Profit Helper computes a price. Remembers the
+    kilos bought and the condition, so the vendor does not type them again at
+    closing. Written only when something changed; old batches are removed.
+    """
+    from .models import DailyBatch
+    today = timezone.localdate()
+    same = DailyBatch.objects.filter(user=user, fish_species=species, date=today, kg_bought=kilos, condition=condition)
+    if same.exists():
+        return
+    DailyBatch.objects.update_or_create(
+        user=user, fish_species=species, date=today, defaults={"kg_bought": kilos, "condition": condition})
+    DailyBatch.objects.filter(user=user, date__lte=today - timedelta(days=BATCH_DAYS)).delete()
+
+
+def unrecorded_batches(user):
+    """Today's and yesterday's batches that have no end-of-day record yet, newest day first."""
+    from .models import DailyBatch, LeftoverRecord
+    first_day = timezone.localdate() - timedelta(days=BATCH_DAYS - 1)
+    recorded = set(LeftoverRecord.objects.filter(user=user, date__gte=first_day).values_list("fish_species_id", "date"))
+    batches = DailyBatch.objects.filter(user=user, date__gte=first_day, fish_species__is_active=True).select_related("fish_species")
+    return [b for b in batches.order_by("-date", "fish_species__name") if (b.fish_species_id, b.date) not in recorded]

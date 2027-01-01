@@ -169,7 +169,7 @@ function useOutlook(speciesId, municipalityId, enabled) {
  * season, fuel price; backend/api/cost_suggestion.py). Nothing is sent until
  * the vendor presses the button.
  */
-function MakeSuggestedPrice({ t, inputs, onSent, onEdit, onOpenSuggestions }) {
+function MakeSuggestedPrice({ t, inputs, onComputed, onSent, onEdit, onOpenSuggestions }) {
   const key = JSON.stringify(inputs);
   const [preview, setPreview] = useState({ key: "", data: null, error: "" });
   const [chosenReason, setChosenReason] = useState("");
@@ -183,7 +183,7 @@ function MakeSuggestedPrice({ t, inputs, onSent, onEdit, onOpenSuggestions }) {
     let cancelled = false;
     const timer = setTimeout(() => {
       previewSuggestionFromCosts(JSON.parse(key))
-        .then((data) => { if (!cancelled) setPreview({ key, data, error: "" }); })
+        .then((data) => { if (!cancelled) { setPreview({ key, data, error: "" }); onComputed?.(); } })
         .catch((err) => { if (!cancelled) setPreview({ key, data: null, error: err.message }); });
     }, 500);
     return () => { cancelled = true; clearTimeout(timer); };
@@ -256,7 +256,7 @@ function MakeSuggestedPrice({ t, inputs, onSent, onEdit, onOpenSuggestions }) {
  * they paid at the fish port, and it suggests a selling price within the LGU
  * price, shows the expected profit, and gives a buying tip from the forecast.
  */
-export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice, onSuggestPrice, onSuggestionSent, onOpenSuggestions, lastBatch = null, leftoverVersion = 0 }) {
+export default function ProfitHelper({ t, speciesId, speciesName, municipalityId, municipality, lguPrice, onSuggestPrice, onSuggestionSent, onOpenSuggestions, lastBatch = null, leftoverVersion = 0, onBatchSaved }) {
   const [boughtKg, setBoughtKg] = useState("");
   const [buyPerKg, setBuyPerKg] = useState("");
   // NOTE: ice, transport, stall rent, etc. are usually the same every day, so
@@ -457,7 +457,7 @@ export default function ProfitHelper({ t, speciesId, speciesName, municipalityId
               )}
 
               {onSuggestPrice && result.fairPrice > 0 && speciesId && (
-                <MakeSuggestedPrice t={t} inputs={costInputs} onSent={onSuggestionSent} onEdit={sendToSuggestion} onOpenSuggestions={onOpenSuggestions} />
+                <MakeSuggestedPrice t={t} inputs={costInputs} onComputed={onBatchSaved} onSent={onSuggestionSent} onEdit={sendToSuggestion} onOpenSuggestions={onOpenSuggestions} />
               )}
 
               <div className="profit-stats">
