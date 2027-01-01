@@ -23,9 +23,10 @@ What is checked, and when it is listed:
                     OLD_FUEL_DAYS days old (the system only copies it forward)
   7. weather        today has no weather and holiday record
   8. locked         a username locked now after too many wrong passwords
+  9. backup         the last database backup failed
 
     days waiting = today - the day the oldest item was sent
-    "Urgent" = days waiting > LATE_DAYS for 1 and 2; always for 3 and 5.
+    "Urgent" = days waiting > LATE_DAYS for 1 and 2; always for 3, 5 and 9.
     Urgent items come first.
 
 The website adds unread messages and fish names to check, which it has
@@ -143,5 +144,10 @@ def find_items(now=None):
     locked = list(LoginLockout.objects.filter(locked_until__gt=now).order_by("username").values_list("username", flat=True))
     if locked:
         add("locked", f"{len(locked)} username{s(len(locked))} locked after wrong passwords", _names(locked), "User Management")
+
+    # 9. The daily database backup (backups.py).
+    problem = SystemSetting.load().backup_error
+    if problem:
+        add("backup", "The last database backup failed", problem, "Database Backup", None, True)
 
     return sorted(items, key=lambda item: not item["urgent"])

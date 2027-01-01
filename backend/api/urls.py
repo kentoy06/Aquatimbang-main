@@ -59,6 +59,8 @@ from .views import (
     reports,
     auto_reports,
     needs_attention,
+    database_backups,
+    download_backup,
     refresh_auto_report,
     pending_registrations,
     registration_options,
@@ -308,6 +310,9 @@ urlpatterns = [
     path("price-alerts/", price_alerts, name="price-alerts"),
     path("spoilage-rate/", spoilage_rate, name="spoilage-rate"),
 
+    # Daily database backups.
+    path("backups/", database_backups, name="backups"),
+    path("backups/<str:name>/download/", download_backup, name="download-backup"),
     # The Administrator's "Needs your attention" list.
     path("needs-attention/", needs_attention, name="needs-attention"),
     # Weekly and monthly reports made by the system.

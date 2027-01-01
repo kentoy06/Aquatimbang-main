@@ -218,6 +218,39 @@ python manage.py collectstatic --noinput
 
 Then click **Reload** on the Web tab.
 
+## 9. Database backups, and putting one back
+
+The system backs up the database at the first login of each day, into
+`backend/backups` (see Administrator → System → Database Backup). To make one now:
+
+```bash
+cd ~/Aquatimbang-main/backend && workon aquatimbang && python manage.py backup_database
+```
+
+**To put a backup back** (everything saved after that backup is replaced):
+
+1. See the list:
+
+   ```bash
+   cd ~/Aquatimbang-main/backend && workon aquatimbang && python manage.py restore_database
+   ```
+
+2. Run it again with a name from the list, and type `YES`:
+
+   ```bash
+   python manage.py restore_database aquatimbang-2027-01-01.sqlite3.gz
+   ```
+
+3. **Web** tab → **Reload**. Everyone logs in again.
+
+The database as it was is saved first as `before-restore-….sqlite3.gz`; use that
+name in step 2 to undo the restore. A downloaded backup works too: upload it on
+the **Files** tab and give its path.
+
+**MySQL** backups are `.json.gz` files. Put one back into an *empty* database:
+`python manage.py migrate`, then `python manage.py flush`, then
+`python manage.py loaddata <path of the file>`.
+
 ## Things to know
 
 - **Free plan:** log in to PythonAnywhere at least once every 3 months and

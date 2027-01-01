@@ -652,6 +652,7 @@ accounts carefully → trust and transparency.
 | Telling vendors about big price changes | Alert in the bell and on My Fish Today at 12% or more (section 5-6) | `price_alerts.py` |
 | Weekly and monthly price reports | Made when the week or month ends; the Administrator only views or downloads (section 6b) | `auto_reports.py` |
 | Looking for problems (Administrator) | One "Needs your attention" list on the dashboard (section 6c) | `attention.py` |
+| Copying the database | Once a day, checked, old copies deleted (section 6d) | `backups.py` |
 | Merging clear double fish names | When an officer logs in and after an import, with Undo (section 5b) | `fish_merge.py` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
@@ -732,6 +733,7 @@ leaves the list when the problem is solved.
 | Fuel price is old | Last typed more than 7 days ago |
 | No weather and holiday record | Nothing saved for today |
 | Username locked | Locked now after too many wrong passwords |
+| Database backup failed | The last one did not work (urgent) |
 | Unread messages, possible double fish names, items that may not be fish | Any |
 
 - **days waiting** = today − the day the oldest item was sent
@@ -740,6 +742,32 @@ leaves the list when the problem is solved.
 - The system only points to the problem; a person still decides.
 - **Goal:** late reviews and old prices are noticed sooner → fair pricing and
   better market information.
+
+---
+
+### 6d. Automatic database backup (`backend/api/backups.py`)
+
+At the first login of each day the system copies the whole database:
+
+1. **Copy** it, even while people are using the system.
+2. **Clean:** remove login keys, so a backup cannot be used to get into an
+   account. Passwords are in it only as one-way hashes.
+3. **Check:** SQLite's integrity check, and the copy must have at least as many
+   users and prices as were counted before copying. A copy that fails is not kept.
+4. **Compress** it and save it in a private folder (not public, not on GitHub).
+
+- **Kept:** the last 7 days, and the last backup of each of 3 months. Older ones
+  are deleted to save space.
+- **If it fails:** the Administrator sees it in "Needs your attention".
+- **Download** asks for the password again and is written in the Activity Logs.
+- **Putting one back** is done by a person with `restore_database` (steps in
+  `docs/DEPLOYMENT.md`), because it replaces everything saved after the backup.
+  The database is saved first, so a restore can be undone.
+- **Limits:** the copies are on the same server, so download one now and then.
+  Uploaded pictures and documents are not included. On a day when nobody logs
+  in there is no backup (and no changes by users either).
+- **Goal:** the price history is the base of transparency and of the forecast,
+  so it must not be lost.
 
 ---
 

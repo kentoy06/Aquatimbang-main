@@ -1,5 +1,5 @@
 # Django's TestCase provides a temporary test database.
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 # Django's built-in User model.
 from django.contrib.auth.models import User
 # Import the AquaTimbang models needed for testing.
@@ -4274,3 +4274,107 @@ class NeedsAttentionTests(TestCase):
         self.assertEqual(self.api(self.vendors[0]).get("/api/needs-attention/").status_code, 403)
         rows = self.api(admin).get("/api/needs-attention/")
         self.assertEqual((rows.status_code, rows.data[0]["key"]), (200, "no-officer"))
+
+
+class BackupTests(TransactionTestCase):
+    """NOTE: a backup is complete, has no login keys, and can be put back."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from django.test import override_settings
+        from .models import RememberedDevice
+        self.root = Path(tempfile.mkdtemp())
+        changed = override_settings(BACKUP_ROOT=self.root / "backups")
+        changed.enable()
+        self.addCleanup(changed.disable)
+        cebu = Municipality.objects.create(name="Backup City")
+        self.admin = User.objects.create_user("backup_admin", password="TestPass123!")
+        UserProfile.objects.create(
+            user=self.admin, role=Role.objects.get_or_create(name="Administrator")[0], municipality=cebu,
+            account_status="approved", is_active=True)
+        PriceRecord.objects.create(
+            fish_species=FishSpecies.objects.create(name="Backupfish"), municipality=cebu, price_per_kg=200,
+            recorded_date=timezone.localdate(), status="published")
+        Token.objects.create(user=self.admin)
+        RememberedDevice.objects.create(user=self.admin, key_hash="k" * 64, expires_at=timezone.now())
+        self.client = APIClient()
+        self.client.force_authenticate(self.admin)
+
+    def opened(self, packed):
+        import gzip, sqlite3
+        plain = self.root / "opened.sqlite3"
+        plain.write_bytes(gzip.decompress(packed))
+        return plain, sqlite3.connect(plain)
+
+    def test_backup_download_and_restore(self):
+        import sqlite3
+        from .backups import BackupError, find, restore_sqlite, save_current_sqlite
+        made = self.client.post("/api/backups/")
+        self.assertEqual((made.status_code, len(made.data["backups"]), made.data["error"]), (200, 1, ""))
+        name = made.data["backups"][0]["name"]
+        url = f"/api/backups/{name}/download/"
+        self.assertEqual(self.client.post(url, {"password": "wrong"}, format="json").status_code, 400)
+        self.assertEqual(self.client.post("/api/backups/db.sqlite3/download/", {"password": "TestPass123!"}, format="json").status_code, 404)
+        done = self.client.post(url, {"password": "TestPass123!"}, format="json")
+        plain, database = self.opened(b"".join(done.streaming_content))
+        count = lambda db, table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        self.assertEqual([count(database, t) for t in ("auth_user", "api_pricerecord", "authtoken_token", "api_remembereddevice")], [1, 1, 0, 0])
+        self.assertTrue(ActivityLog.objects.filter(action="downloaded", target_name=name).exists())
+        # The prices are lost; the backup brings them back, and the restore can be undone.
+        database.execute("DELETE FROM api_pricerecord")
+        database.commit()
+        database.close()
+        before = save_current_sqlite(plain)
+        restore_sqlite(find(name), plain)
+        with sqlite3.connect(plain) as database:
+            self.assertEqual(count(database, "api_pricerecord"), 1)
+        restore_sqlite(before, plain)
+        with sqlite3.connect(plain) as database:
+            self.assertEqual(count(database, "api_pricerecord"), 0)
+        # A damaged file is refused and changes nothing.
+        bad = self.root / "bad.sqlite3.gz"
+        bad.write_bytes(find(name).read_bytes()[:2000])
+        with self.assertRaises(BackupError):
+            restore_sqlite(bad, plain)
+        with sqlite3.connect(plain) as database:
+            self.assertEqual(count(database, "auth_user"), 1)
+
+    def test_which_are_kept(self):
+        from datetime import date, timedelta
+        from .backups import _delete_old, folder, list_backups
+        start = date(2026, 9, 1)
+        for n in range(120):  # Sep 1 to Dec 29
+            (folder() / f"aquatimbang-{start + timedelta(days=n)}.sqlite3.gz").write_bytes(b"x")
+        (folder() / "notes.txt").write_bytes(b"x")
+        _delete_old()
+        self.assertEqual([r["date"] for r in list_backups()],
+                         [f"2026-12-{d}" for d in range(29, 22, -1)] + ["2026-11-30", "2026-10-31"])
+        self.assertTrue((folder() / "notes.txt").exists())
+
+    def test_failure_is_shown_and_old_backup_stays(self):
+        from unittest.mock import patch
+        from .attention import find_items
+        from .backups import folder, list_backups
+        self.client.post("/api/backups/")
+        with patch("api.backups._compress", side_effect=OSError("disk quota exceeded")), self.assertLogs("api.backups", "ERROR"):
+            self.assertEqual(self.client.post("/api/backups/").status_code, 503)
+        self.assertEqual((len(list_backups()), list(folder().glob("making-*"))), (1, []))
+        self.assertIn("disk quota exceeded", next(i for i in find_items() if i["key"] == "backup")["detail"])
+        self.assertEqual(self.client.post("/api/backups/").data["error"], "")
+
+    def test_administrator_only(self):
+        vendor = User.objects.create_user("backup_vendor", password="TestPass123!")
+        UserProfile.objects.create(user=vendor, role=Role.objects.get_or_create(name="Fish Vendor")[0], account_status="approved", is_active=True)
+        self.client.force_authenticate(vendor)
+        self.assertEqual([self.client.get("/api/backups/").status_code, self.client.post("/api/backups/").status_code,
+                          self.client.post("/api/backups/x/download/", {"password": "TestPass123!"}, format="json").status_code], [403] * 3)
+
+    def test_json_copy_for_mysql(self):
+        import json
+        from .backups import _copy_json
+        plain = self.root / "copy.json"
+        _copy_json(plain)
+        found = {row["model"] for row in json.loads(plain.read_text())}
+        self.assertTrue({"auth.user", "api.pricerecord"} <= found)
+        self.assertFalse({"authtoken.token", "api.remembereddevice"} & found)

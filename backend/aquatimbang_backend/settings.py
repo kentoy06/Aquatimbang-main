@@ -270,3 +270,8 @@ MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
 # first login of the day. They are turned off while the automated tests run.
 import sys  # noqa: E402
 AUTO_FACTORS_ON_LOGIN = "test" not in sys.argv[1:2]
+
+# NOTE: Daily database backup (api/backups.py). The folder is private: it is
+# not under media or static files, and not on GitHub.
+BACKUP_ROOT = Path(os.environ.get("BACKUP_ROOT", BASE_DIR / "backups"))
+AUTO_BACKUP_ON_LOGIN = "test" not in sys.argv[1:2]

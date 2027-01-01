@@ -34,3 +34,4 @@ backend/*.sqlite3
 backend/media/
 backend/staticfiles/
 backend/verification/
+backend/backups/
