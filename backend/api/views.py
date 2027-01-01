@@ -4629,6 +4629,14 @@ def auto_report_row(report):
 
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+def needs_attention(request):
+    """NOTE: everything that needs the Administrator, in one list (rules in attention.py)."""
+    from .attention import find_items
+    return require_admin(request) or Response(find_items())
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def auto_reports(request):
     """NOTE: the weekly and monthly reports made by the system, newest first (Administrator)."""
     from .auto_reports import make_missing_reports

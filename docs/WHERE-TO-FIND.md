@@ -132,6 +132,10 @@ Website: https://aquatimbang.pages.dev
 
 ## ⚙ Administrator account
 
+**Dashboard** (side menu, under ADMINISTRATION):
+- **Needs your attention** (below the welcome card): everything waiting or late,
+  urgent first; **Open** goes to the right page and tab
+
 **System → System Configuration tab** (side menu, under SYSTEM):
 - **Fair Markup Limits** card: 20% fair / 30% too high, plus the "basis" text
 - **Expected Unsold by Fish Condition** card: very fresh 3%, fresh 5%, fair 15%, poor 30%, plus the basis text

@@ -651,6 +651,7 @@ accounts carefully → trust and transparency.
 | Kilos bought and condition in the end-of-day record | Remembered from the Profit Helper; the vendor enters only the kilos left (section 3a) | `spoilage.py` (`remember_batch`) |
 | Telling vendors about big price changes | Alert in the bell and on My Fish Today at 12% or more (section 5-6) | `price_alerts.py` |
 | Weekly and monthly price reports | Made when the week or month ends; the Administrator only views or downloads (section 6b) | `auto_reports.py` |
+| Looking for problems (Administrator) | One "Needs your attention" list on the dashboard (section 6c) | `attention.py` |
 | Merging clear double fish names | When an officer logs in and after an import, with Undo (section 5b) | `fish_merge.py` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
@@ -711,6 +712,33 @@ forecast), which help explain a change.
   computes it again after late prices are imported.
 - Downloads are PDF or Excel, and are listed under Generated Reports.
 - **Goal:** regular reports with the same formula every time → transparency and
+  better market information.
+
+---
+
+### 6c. "Needs your attention" list (`backend/api/attention.py`)
+
+Each time the Administrator opens the dashboard, the system checks everything
+and lists only what it found. **Open** goes to the right page and tab. An item
+leaves the list when the problem is solved.
+
+| Listed | When |
+|---|---|
+| Accounts waiting for approval | Any. Urgent after 3 days |
+| Flagged prices | Any. Urgent after 3 days |
+| Prices or vendor suggestions not reviewed on time | Waiting more than 3 days (urgent) |
+| Municipality without new prices | Newest published price is more than 7 days old, or none |
+| Municipality without an LGU Officer | It has approved vendors but no active officer (urgent) |
+| Fuel price is old | Last typed more than 7 days ago |
+| No weather and holiday record | Nothing saved for today |
+| Username locked | Locked now after too many wrong passwords |
+| Unread messages, possible double fish names, items that may not be fish | Any |
+
+- **days waiting** = today − the day the oldest item was sent
+- The 3 and 7 days are the team's own choice (`LATE_DAYS`, `OLD_PRICE_DAYS`,
+  `OLD_FUEL_DAYS` at the top of the file), not from a law or study.
+- The system only points to the problem; a person still decides.
+- **Goal:** late reviews and old prices are noticed sooner → fair pricing and
   better market information.
 
 ---

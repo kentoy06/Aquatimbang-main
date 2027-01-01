@@ -2961,3 +2961,15 @@ html[data-theme="dark"] :is(.guidelines-pill, .page-stats span, .doc-chip, .cont
 .auto-report-modal .profile-field strong span { display: inline; margin: 0; font: inherit; }
 .auto-report-modal .profile-field .rec-up { color: #b42318; }
 .auto-report-modal .profile-field .rec-down { color: #067647; }
+
+/* NOTE: "Needs your attention" list (Admin dashboard). */
+.needs-attention { margin-bottom: 22px; }
+.attention-count { display: inline-block; min-width: 24px; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: #b42318; color: #fff; font-size: 13px; line-height: 20px; text-align: center; }
+.needs-attention ul { list-style: none; margin: 0; padding: 0 20px 10px; }
+.needs-attention li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid #e4e7ec; }
+.needs-attention li > div { min-width: 0; }
+.needs-attention li strong { font-size: 14px; margin-right: 8px; }
+.needs-attention li p { margin: 3px 0 0; font-size: 13px; line-height: 1.5; color: #475467; overflow-wrap: anywhere; }
+.needs-attention li button { flex-shrink: 0; }
+.attention-empty { margin: 0; padding: 0 20px 18px; font-size: 14px; color: #475467; }
+.attention-urgent { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fef3f2; border: 1px solid #fda29b; color: #b42318; font-size: 12px; font-weight: 600; line-height: 18px; }

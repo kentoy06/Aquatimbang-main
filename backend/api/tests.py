@@ -4222,3 +4222,55 @@ class AutoReportTests(TestCase):
         self.assertEqual((len(again), again[report["id"]]["data"]["price_count"]), (7, 0))
         updated = client.post(f"/api/auto-reports/{report['id']}/refresh/")
         self.assertEqual((updated.status_code, updated.data["data"]["price_count"]), (200, 1))
+
+
+class NeedsAttentionTests(TestCase):
+    """NOTE: the Administrator's list shows only what needs a person."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+
+    def found(self):
+        from .attention import find_items
+        return {i["key"]: i for i in find_items()}
+
+    def test_nothing_when_all_is_well(self):
+        from datetime import timedelta
+        from .models import ExternalFactor, LoginLockout, VendorPriceSuggestion
+        today = timezone.localdate()
+        self.make("att_lgu", Role.objects.get_or_create(name="LGU Officer")[0])
+        PriceRecord.objects.create(fish_species=self.fish, municipality=self.cebu, price_per_kg=200, recorded_date=today - timedelta(days=7), status="published")
+        ExternalFactor.objects.create(date=today, fuel_price=60, weather="sunny")
+        # Still on time: the LGU has 3 days to review.
+        VendorPriceSuggestion.objects.create(vendor=self.vendors[0], fish_species=self.fish, municipality=self.cebu, suggested_price=200)
+        self.assertEqual(self.found(), {})
+
+    def test_what_is_listed(self):
+        from datetime import timedelta
+        from .models import ExternalFactor, LoginLockout, VendorPriceSuggestion
+        now, today = timezone.now(), timezone.localdate()
+        PriceRecord.objects.create(fish_species=self.fish, municipality=self.cebu, price_per_kg=200, recorded_date=today - timedelta(days=8), status="published")
+        PriceRecord.objects.create(fish_species=self.fish, municipality=self.cebu, price_per_kg=900, recorded_date=today, status="flagged")
+        late = PriceRecord.objects.create(fish_species=self.fish, municipality=self.cebu, price_per_kg=210, recorded_date=today - timedelta(days=5), status="pending")
+        PriceRecord.objects.filter(pk=late.pk).update(created_at=now - timedelta(days=5))
+        suggestion = VendorPriceSuggestion.objects.create(vendor=self.vendors[0], fish_species=self.fish, municipality=self.cebu, suggested_price=200)
+        VendorPriceSuggestion.objects.filter(pk=suggestion.pk).update(created_at=now - timedelta(days=4))
+        UserProfile.objects.filter(user=self.vendors[1]).update(account_status="pending", is_active=False, created_at=now - timedelta(days=6))
+        ExternalFactor.objects.create(date=today - timedelta(days=10), fuel_price=60, weather="sunny")
+        LoginLockout.objects.create(username="someone", failed_attempts=5, locked_until=now + timedelta(minutes=5))
+        found = self.found()
+        self.assertEqual(set(found), {"registrations", "flagged", "late-prices", "late-suggestions", "old-prices", "no-officer", "fuel", "weather", "locked"})
+        self.assertEqual({k for k, i in found.items() if i["urgent"]}, {"registrations", "late-prices", "late-suggestions", "no-officer"})
+        self.assertEqual((found["registrations"]["title"], found["registrations"]["detail"]), ("1 account waiting for approval", "Oldest: 6 days. Cebu City (1)"))
+        self.assertIn("Cebu City (8 days old)", found["old-prices"]["detail"])
+        self.assertIn("10 days old", found["fuel"]["title"])
+        # A fuel price the system copied forward does not count as a new one.
+        ExternalFactor.objects.create(date=today, fuel_price=60, weather="sunny", auto_filled=True)
+        found = self.found()
+        self.assertIn("fuel", found)
+        self.assertNotIn("weather", found)
+
+    def test_administrator_only_urgent_first(self):
+        admin = self.make("att_admin", Role.objects.get_or_create(name="Administrator")[0])
+        self.assertEqual(self.api(self.vendors[0]).get("/api/needs-attention/").status_code, 403)
+        rows = self.api(admin).get("/api/needs-attention/")
+        self.assertEqual((rows.status_code, rows.data[0]["key"]), (200, "no-officer"))
