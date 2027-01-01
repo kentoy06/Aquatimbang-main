@@ -39,6 +39,7 @@ Website: https://aquatimbang.pages.dev
 
 **Dashboard** (side menu):
 - Municipality list shows only active municipalities with prices (Cebu City for now)
+- **End-of-day record** card (top): one line for each fish you computed today or yesterday: enter the kilos left, or press **All sold**. Hidden when nothing is waiting
 - **My Fish Today**: when a fish has no LGU price, **Compute my price** opens the Profit Helper
 - **My Pending Suggestions** card: press it to open My Suggested Prices
 
@@ -59,7 +60,7 @@ Website: https://aquatimbang.pages.dev
   - Your usual costs are filled in from your last batch
   - **"Make this your suggested price?"** box: price, all costs, markup and a reason picked for you. Press **Yes, make it my suggested price** to send it, or **Change it first** to edit
   - "Where your money goes" breakdown, "Use this price"
-  - **End-of-day record** card: kilos bought, kilos left, condition
+  - **End-of-day record** card (bottom): asks only "How many kilos are left?" after you compute a price; **All sold**; **Not correct? Change**
 
 **My Suggested Prices** (side menu, under SUGGESTIONS): your history ("See the costs" opens the computation), and the Community Average tab
 

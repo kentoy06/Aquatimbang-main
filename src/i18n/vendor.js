@@ -328,6 +328,27 @@ const PHRASES = {
     "Panimulang halaga para sa isdang nasa ganitong kondisyon, itinakda ng Administrator. Natututo ito mula sa mga talaan sa pagsasara sa ibaba.",
     "Sinugdanang kantidad para sa isda niini nga kahimtang, gitakda sa Administrator. Makakat-on kini gikan sa mga rekord sa pagsira sa ubos.",
   ],
+  "How many kilos are left?": ["Ilang kilo ang natira?", "Pila ka kilo ang nabilin?"],
+  "{kg} kg bought today": ["{kg} kg ang binili ngayon", "{kg} kg ang gipalit karon"],
+  "{kg} kg bought yesterday": ["{kg} kg ang binili kahapon", "{kg} kg ang gipalit gahapon"],
+  "Not correct? Change": ["Hindi tama? Baguhin", "Dili sakto? Usba"],
+  "All sold": ["Naubos lahat", "Nahurot tanan"],
+  "Could not save. Try again.": ["Hindi na-save. Subukan muli.", "Wala ma-save. Sulayi pag-usab."],
+  "Kilos left can't be more than the {kg} kg you bought.": [
+    "Hindi puwedeng mas marami ang natira sa {kg} kg na binili mo.",
+    "Dili pwede nga mas daghan ang nabilin kaysa {kg} kg nga imong gipalit.",
+  ],
+  "{left} kg ÷ {bought} kg × 100 = {pct}% left": ["{left} kg ÷ {bought} kg × 100 = {pct}% ang natira", "{left} kg ÷ {bought} kg × 100 = {pct}% ang nabilin"],
+  "At closing, just enter the kilos that were not sold. The rest is filled in from your Profit Helper.": [
+    "Sa pagsasara, ilagay lang ang kilong hindi nabenta. Ang iba ay galing na sa iyong Profit Helper.",
+    "Sa pagsira, ibutang lang ang kilo nga wala mahalin. Ang uban gikan na sa imong Profit Helper.",
+  ],
+  "Already recorded today.": ["Naitala na ngayong araw.", "Narekord na karong adlawa."],
+  "Add another record": ["Magdagdag ng isa pang talaan", "Pagdugang og laing rekord"],
+  "Tip: compute your price in the Profit Helper above first. Then you only need to enter the kilos left here.": [
+    "Tip: kuwentahin muna ang presyo sa Profit Helper sa itaas. Pagkatapos, kilong natira na lang ang ilalagay mo rito.",
+    "Tip: kuwentaha una ang presyo sa Profit Helper sa taas. Unya, kilo nga nabilin na lang ang imong ibutang dinhi.",
+  ],
   "End-of-day record": ["Talaan sa pagsasara", "Rekord sa pagsira"],
   "At closing, record how much {fish} was left unsold or spoiled. The Profit Helper learns your expected unsold % from these records.": [
     "Sa pagsasara, itala kung gaano karaming {fish} ang hindi nabenta o nasira. Natututo ang Profit Helper ng iyong inaasahang % na hindi mabebenta mula sa mga talaang ito.",

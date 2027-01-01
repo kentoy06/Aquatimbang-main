@@ -3199,6 +3199,9 @@ class VendorPriceSuggestionViewSet(viewsets.ModelViewSet):
             return Response({"message": "Choose an active fish species."}, status=status.HTTP_400_BAD_REQUEST)
 
         details = compute(request.user, species, costs.validated_data)
+        # NOTE: so the end-of-day record asks only for the kilos left.
+        from .spoilage import remember_batch
+        remember_batch(request.user, species, costs.validated_data["kilos"], costs.validated_data["condition"])
         reason = pick_reason(species, municipality, details["price"])
         if request.data.get("preview") is True:
             return Response({"price": details["price"], "details": details, "reason": reason, "municipality": municipality.name})
@@ -4499,6 +4502,20 @@ def leftover_records(request):
         user=request.user, fish_species=species, date=day, condition=condition, **amounts,
     )
     return Response(leftover_row(record), status=status.HTTP_201_CREATED)
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def unrecorded_leftovers(request):
+    """NOTE: your batches of today and yesterday that still need "How many kilos are left?"."""
+    from .spoilage import unrecorded_batches
+    if approved_role(request.user) != "Fish Vendor":
+        return Response({"message": "Only Fish Vendors keep end-of-day records."}, status=status.HTTP_403_FORBIDDEN)
+    today = timezone.localdate()
+    return Response([{
+        "fish_species": b.fish_species_id, "fish_name": b.fish_species.name, "date": b.date, "is_today": b.date == today,
+        "kg_bought": float(b.kg_bought), "condition": b.condition,
+    } for b in unrecorded_batches(request.user)])
 
 
 @api_view(["DELETE"])

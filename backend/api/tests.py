@@ -4086,3 +4086,45 @@ class RegistrationCheckTests(TestCase):
             self.assertEqual(done.status_code, 200, done.data)
             log = ActivityLog.objects.get(action="approved", target_id=copy.pk)
             self.assertTrue(any("Same stall" in t for t in log.details["system_check"]))
+
+
+class EndOfDayAutofillTests(TestCase):
+    """NOTE: the Profit Helper's kilos are remembered, so only the kilos left are asked."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+    PENDING = "/api/leftover-records/pending/"
+
+    def compute(self, kilos, condition="fresh"):
+        return self.api(self.vendors[0]).post("/api/vendor-suggestions/from-costs/", {
+            "fish_species": self.fish.pk, "kilos": kilos, "buy_price": "100", "condition": condition, "preview": True}, format="json")
+
+    def test_latest_batch_is_offered_until_recorded(self):
+        client = self.api(self.vendors[0])
+        self.assertEqual(client.get(self.PENDING).data, [])
+        self.compute("5")
+        self.compute("50", "fair")
+        rows = client.get(self.PENDING).data
+        self.assertEqual([(r["fish_name"], r["kg_bought"], r["condition"], r["is_today"]) for r in rows], [("Alumahan", 50.0, "fair", True)])
+        self.assertEqual(self.api(self.vendors[1]).get(self.PENDING).data, [])  # private to the vendor
+        saved = client.post("/api/leftover-records/", {"fish_species": self.fish.pk, "condition": "fair", "kg_bought": rows[0]["kg_bought"],
+                                                       "kg_left": "0", "date": str(rows[0]["date"])}, format="json")
+        self.assertEqual(saved.status_code, 201, saved.data)
+        self.assertEqual(client.get(self.PENDING).data, [])
+        lgu = self.make("lgu_eod", Role.objects.get_or_create(name="LGU Officer")[0])
+        self.assertEqual(self.api(lgu).get(self.PENDING).status_code, 403)
+
+    def test_yesterday_is_kept_older_is_removed_and_merge_keeps_the_batch(self):
+        from .fish_merge import merge_fish
+        from .models import DailyBatch
+        today = timezone.localdate()
+        for days in (1, 2, 9):
+            DailyBatch.objects.create(user=self.vendors[0], fish_species=self.fish, date=today - _timedelta(days=days), kg_bought=10)
+        self.compute("20")
+        client = self.api(self.vendors[0])
+        self.assertEqual([(r["kg_bought"], r["is_today"]) for r in client.get(self.PENDING).data], [(20.0, True), (10.0, False)])
+        self.assertEqual(DailyBatch.objects.count(), 2)
+        other = FishSpecies.objects.create(name="Alumahang Dagat")
+        DailyBatch.objects.create(user=self.vendors[0], fish_species=other, date=today, kg_bought=7)
+        merge_fish(self.fish, other)
+        self.assertEqual([(r["fish_name"], r["kg_bought"]) for r in client.get(self.PENDING).data],
+                         [("Alumahang Dagat", 7.0), ("Alumahang Dagat", 10.0)])

@@ -25,6 +25,7 @@ import { fullName, useMyProfile } from "./api/account.js";
 import AccountProfile, { ProfileProgress } from "./components/AccountProfile.jsx";
 import ProfitHelper from "./components/ProfitHelper.jsx";
 import LeftoverLog from "./components/LeftoverLog.jsx";
+import KilosLeftCard from "./components/KilosLeft.jsx";
 import { ScanFishButton } from "./components/ScanFish.jsx";
 import { FISH_SCANNER } from "./features.js";
 import { buildXlsx } from "./api/reportExport.js";
@@ -389,7 +390,7 @@ useEffect(() => {
       case "Help / How to Use":
         return <HelpPage />;
       default:
-        return <LiveVendorDashboard records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} vendorName={identity.name} goTo={setActivePage} mySuggestions={mySuggestions} species={registeredFishSpecies} myFish={myFish} onFishClick={openFish} announcements={announcements} />;
+        return <LiveVendorDashboard records={publishedPrices} loading={publishedLoading} error={publishedError} municipality={selectedPriceMunicipality} onMunicipalityChange={setSelectedPriceMunicipality} availableMunicipalities={priceMunicipalities} defaultMunicipality={identity.municipality} vendorName={identity.name} goTo={setActivePage} mySuggestions={mySuggestions} species={registeredFishSpecies} myFish={myFish} onFishClick={openFish} announcements={announcements} notify={notify} />;
     }
   };
 
@@ -1307,6 +1308,8 @@ function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, rec
   // Goes up when an end-of-day record is saved, so the Profit Helper
   // re-computes the expected unsold %.
   const [leftoverVersion, setLeftoverVersion] = useState(0);
+  // Goes up when the server remembered today's batch, so the end-of-day record asks only for the kilos left.
+  const [batchVersion, setBatchVersion] = useState(0);
   // Calculations saved in the database (WeightEntries, Table 20).
   const [history, setHistory] = useState([]);
   const [historyError, setHistoryError] = useState("");
@@ -1413,9 +1416,10 @@ function FairPriceCalculator({ view = "calculator", speciesId, setSpeciesId, rec
           onOpenSuggestions={onOpenSuggestions}
           lastBatch={lastBatch}
           leftoverVersion={leftoverVersion}
+          onBatchSaved={() => setBatchVersion((v) => v + 1)}
         />
         {selectedSpecies && (
-          <LeftoverLog t={t} speciesId={selectedSpecies} speciesName={speciesName} notify={notify}
+          <LeftoverLog key={selectedSpecies} batchVersion={batchVersion} t={t} speciesId={selectedSpecies} speciesName={speciesName} notify={notify}
             onSaved={() => setLeftoverVersion((v) => v + 1)} />
         )}
       </>
@@ -1727,7 +1731,7 @@ function LivePublishedPrices({ records, loading, error, municipality, onMunicipa
     </PagedTable></div>}
   </>;
 }
-function LiveVendorDashboard({ records, loading, error, municipality, onMunicipalityChange, availableMunicipalities, defaultMunicipality, vendorName, goTo, mySuggestions, species = [], myFish = [], onFishClick, announcements = [] }) {
+function LiveVendorDashboard({ records, loading, error, municipality, onMunicipalityChange, availableMunicipalities, defaultMunicipality, vendorName, goTo, mySuggestions, species = [], myFish = [], onFishClick, announcements = [], notify }) {
   const t = useT();
   const rows = latestPublishedRows(records, municipality);
   // The vendor's own fish, with the latest price in the selected municipality.
@@ -1739,6 +1743,8 @@ function LiveVendorDashboard({ records, loading, error, municipality, onMunicipa
   const pending = mySuggestions.filter((s) => s.status === "Submitted").length;
   return <>
     <div className="welcome-card"><div><span className="eyebrow">{t("FISH VENDOR")}</span><h2>{t("Welcome, {name}!", { name: vendorName.split(" ")[0] })}</h2><p>{t("Official LGU prices for {place}.", { place: municipality || t("all municipalities") })}</p></div><div className="welcome-fish">🐟</div></div>
+
+    <KilosLeftCard t={t} notify={notify} />
 
     {/* Big picture buttons: the main things a vendor does, one tap each. */}
     <div className="quick-actions" role="navigation" aria-label={t("What do you want to do?")}>
