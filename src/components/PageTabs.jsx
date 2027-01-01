@@ -36,7 +36,7 @@ const TAB_ICONS = {
   "Price Records": "tag", "Vendor Suggestions": "message", "Import Price History": "upload",
   "Predictive Analytics": "forecast", "Data Monitoring": "activity",
   "Reports Management": "file", "Activity Logs": "history",
-  "System Configuration": "settings", "System Announcements": "megaphone",
+  "System Configuration": "settings", "System Announcements": "megaphone", "Database Backup": "folder",
 };
 
 // One plain sentence under the tabs saying what the open tab is for.
@@ -68,6 +68,7 @@ const TAB_HINTS = {
   "Activity Logs": "Every important action, with who did it and when.",
   "System Configuration": "Price limits and the automatic publishing rule.",
   "System Announcements": "Messages shown to vendors and LGU officers.",
+  "Database Backup": "Daily copies of all prices, accounts and records.",
 };
 
 /** Tab bar shown above a page that belongs to a group. */

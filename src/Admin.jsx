@@ -37,6 +37,7 @@ import PagedTable from "./components/PagedTable.jsx";
 import FishNameField from "./components/FishNameField.jsx";
 import SimilarFishNames from "./components/SimilarFishNames.jsx";
 import { fishMergeNotifications, useFishMerges } from "./api/fishMerges.js";
+import DatabaseBackups from "./components/DatabaseBackups.jsx";
 import NeedsAttention from "./components/NeedsAttention.jsx";
 import AutoReports from "./components/AutoReports.jsx";
 import { autoReportNotifications, useAutoReports } from "./api/autoReports.js";
@@ -681,7 +682,7 @@ useEffect(() => {
     {
       label: "SYSTEM",
       items: [
-        { name: "System", icon: "settings", tabs: ["System Configuration", "System Announcements"] },
+        { name: "System", icon: "settings", tabs: ["System Configuration", "System Announcements", "Database Backup"] },
         { name: "Messages", icon: "message" },
         { name: "Admin Profile", icon: "user" },
       ],
@@ -801,6 +802,8 @@ useEffect(() => {
         );
       case "Activity Logs":
         return <ActivityLogs notify={notify} />;
+      case "Database Backup":
+        return <DatabaseBackups notify={notify} />;
       case "System Announcements":
         return <AnnouncementsManager notify={notify} />;
       case "Admin Profile":

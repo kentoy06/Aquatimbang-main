@@ -1327,6 +1327,10 @@ class SystemSetting(models.Model):
     # is clear (the rules are at the top of api/fish_merge.py).
     auto_merge_names_enabled = models.BooleanField(default=True)
 
+    # NOTE: why the last database backup failed (api/backups.py); empty when
+    # it worked. Shown to the Administrator.
+    backup_error = models.CharField(max_length=300, blank=True, default="")
+
     updated_by = models.ForeignKey(
         "auth.User",
         on_delete=models.SET_NULL,

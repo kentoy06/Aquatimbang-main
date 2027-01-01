@@ -83,6 +83,9 @@ def start_session(user, profile, extra=None):
     # NOTE: make the weekly and monthly reports that are due (auto_reports.py).
     from .auto_reports import make_reports_once_a_day
     make_reports_once_a_day()
+    # NOTE: copy the database once a day, in the background (backups.py).
+    from .backups import backup_once_a_day
+    backup_once_a_day()
     return Response(
         {
             "message": "Login successful.",
@@ -4625,6 +4628,47 @@ def auto_report_row(report):
         "period": period_label(report.kind, report.start, report.end), "data": report.data,
         "created_at": report.created_at, "updated_at": report.updated_at,
     }
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated])
+def database_backups(request):
+    """NOTE: GET the daily backups on the server; POST makes one now (Administrator)."""
+    from . import backups
+    from .models import SystemSetting
+    refused = require_admin(request)
+    if refused:
+        return refused
+    if request.method == "POST":
+        try:
+            name = backups.make_backup()
+        except backups.BackupError as error:
+            return Response({"message": f"Backup failed: {error}"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        log_activity(request.user, "created", "DatabaseBackup", 0, name)
+    return Response({
+        "backups": backups.list_backups(), "error": SystemSetting.load().backup_error,
+        "keep_days": backups.KEEP_DAYS, "keep_months": backups.KEEP_MONTHS,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def download_backup(request, name):
+    """NOTE: download one backup. Asks for the password again and is logged, because it has personal data."""
+    from . import backups
+    refused = require_admin(request)
+    if refused:
+        return refused
+    password = request.data.get("password")
+    if not isinstance(password, str) or not request.user.check_password(password):
+        return Response({"message": "The password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
+    path = backups.find(name)
+    if path is None:
+        return Response({"message": "Backup not found."}, status=status.HTTP_404_NOT_FOUND)
+    log_activity(request.user, "downloaded", "DatabaseBackup", 0, name)
+    response = FileResponse(path.open("rb"), as_attachment=True, filename=name, content_type="application/gzip")
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @api_view(["GET"])
