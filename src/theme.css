@@ -2850,6 +2850,22 @@ html[data-theme="dark"]:has(.app, .login-page) [class*="backdrop"] { background:
 .enter-price textarea { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; }
 .enter-price .input-with-unit input { border: 0; border-radius: 0; box-shadow: none; }
 
+/* NOTE: "Publish all" window in Price Recommendations. */
+.rec-head-buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+.modal.bulk-modal { max-width: 560px; width: calc(100% - 32px); }
+.bulk-intro { margin: 0 0 12px; font-size: 14.5px; color: #344054; }
+.bulk-list { display: grid; gap: 14px; margin-bottom: 14px; max-height: 52vh; overflow-y: auto; }
+.bulk-group { border: 1px solid var(--line); border-radius: 12px; }
+.bulk-title, .bulk-row { display: flex; align-items: center; gap: 12px; margin: 0; padding: 10px 14px; min-height: 44px; box-sizing: border-box; font-size: 14.5px; }
+label.bulk-title, label.bulk-row { cursor: pointer; }
+.bulk-title { background: #f0fafb; border-radius: 12px 12px 0 0; }
+.needs-check .bulk-title { background: #fffaeb; }
+.bulk-row { border-top: 1px solid var(--line); font-weight: 500; }
+.bulk-title > span, .bulk-row > span { flex: 1; min-width: 0; }
+.bulk-modal small { display: block; color: #667085; font-size: 12.5px; font-weight: 400; }
+.bulk-modal input[type="checkbox"] { width: 20px; height: 20px; flex: none; margin: 0; accent-color: #087f8c; }
+.bulk-skipped { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 8px; font-size: 14.5px; }
+
 /* =========================================================
    VENDOR PAGES (Vendor Registrations, Vendor Management)
    NOTE: line icons instead of emoji, and the same cards, pills and

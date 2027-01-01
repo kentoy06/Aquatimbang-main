@@ -383,6 +383,46 @@ def recommend_price(fish, municipality, market=None, today=None):
     }
 
 
+OLD_PRICE_DAYS = 7
+
+
+def publish_check(rec, unusual_percent):
+    """
+    NOTE ("Publish all"): is this recommended price normal enough to publish
+    together with the others? Returns (status, reason):
+      "normal"  ticked for the officer
+      "old"     the last price is more than OLD_PRICE_DAYS days old, so the
+                recommendation may be out of date; the officer may tick it
+      "check"   something is unusual; publish it one by one
+      "none"    no recommended price;  "done"  already has a price today
+
+    Formula for "unusual", with unusual_percent from the Anomaly and Insight
+    settings (default 12%):
+      change  = (recommended - last price) / last price x 100
+      vendors = (vendors' median - recommended) / recommended x 100
+    A change or a vendor difference above unusual_percent needs a person.
+    """
+    price = rec["recommended_price"]
+    if rec["published_today"]:
+        return "done", "Already has a price today"
+    if price is None:
+        return "none", "No recommended price yet"
+    if not rec["in_allowed_range"]:
+        return "check", "Outside the allowed price range"
+    if rec["price_from"] == "vendors_check":
+        return "check", "Only a few vendors' prices and no price history"
+    change = rec["change_percent"] or 0
+    if abs(change) > unusual_percent:
+        return "check", f"{abs(change):g}% {'higher' if change > 0 else 'lower'} than the last price"
+    if rec["price_from"] == "history" and rec["vendor_median"]:
+        gap = (rec["vendor_median"] - price) / price * 100
+        if abs(gap) > unusual_percent:
+            return "check", f"Vendors suggest a price {abs(gap):.0f}% {'higher' if gap > 0 else 'lower'}"
+    if (rec["history_age_days"] or 0) > OLD_PRICE_DAYS:
+        return "old", f"The last price is {rec['history_age_days']} days old"
+    return "normal", ""
+
+
 def _reason_labels():
     from .models import VendorPriceSuggestion
     return VendorPriceSuggestion.REASON_CHOICES

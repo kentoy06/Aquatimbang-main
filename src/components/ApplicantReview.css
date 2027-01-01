@@ -201,3 +201,13 @@
   font-weight: 600;
   color: #1d2939;
 }
+
+/* NOTE: what the system checked in a registration; orange = look at this. */
+.system-checks { margin: 12px 0; padding: 14px; border: 1px solid #abefc6; border-radius: 12px; background: #f6fef9; font-size: 14px; color: #1d2939; }
+.system-checks.has-look { border-color: #fedf89; background: #fffcf5; }
+.system-checks ul { display: grid; gap: 8px; margin: 10px 0; padding: 0; list-style: none; }
+.system-checks li { display: flex; gap: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.system-checks .check-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: #067647; color: #fff; font-size: 12px; font-weight: 700; }
+.system-checks li.look .check-mark { background: #b54708; }
+.system-checks small { color: #475467; font-size: 12.5px; }
+.look-list { display: block; margin-top: 4px; color: #b54708; font-size: 12px; }
