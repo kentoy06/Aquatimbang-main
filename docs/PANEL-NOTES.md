@@ -650,6 +650,7 @@ accounts carefully → trust and transparency.
 | First check of new vendor registrations | Files, reused pictures and duplicate accounts are checked when the list opens (section 6a) | `registration_checks.py` |
 | Kilos bought and condition in the end-of-day record | Remembered from the Profit Helper; the vendor enters only the kilos left (section 3a) | `spoilage.py` (`remember_batch`) |
 | Telling vendors about big price changes | Alert in the bell and on My Fish Today at 12% or more (section 5-6) | `price_alerts.py` |
+| Weekly and monthly price reports | Made when the week or month ends; the Administrator only views or downloads (section 6b) | `auto_reports.py` |
 | Merging clear double fish names | When an officer logs in and after an import, with Undo (section 5b) | `fish_merge.py` |
 | Logging out idle sessions | After 30 minutes without activity | `src/api/session.js` |
 | Expected unsold % in the Profit Helper | Calculated from end-of-day records (section 3a) | `spoilage.py` |
@@ -661,7 +662,6 @@ accounts carefully → trust and transparency.
 |---|---|---|
 | Remembering to record leftovers | Vendor | Reminder notification at closing time |
 | Typing a new fuel price | LGU | Read it from an official source, if one offers data a program can read |
-| Making weekly or monthly reports | LGU, Administrator | Create them on a schedule |
 
 Decisions that affect the public (approving accounts, rejecting a price) should
 keep a person in charge.
@@ -685,6 +685,33 @@ keep a person in charge.
   any outside service; only their codes are saved (`FileCheck`).
 - What was flagged is saved in the Audit Log when the account is approved.
 - **Goal:** one account per real vendor, so the vendors' median price is fair.
+
+---
+
+### 6b. Automatic weekly and monthly reports (`backend/api/auto_reports.py`)
+
+When a week (Monday to Sunday) or a month ends, the system makes its report and
+the Administrator's bell says it is ready. For each fish and municipality, from
+the **published** prices of the period:
+
+- **average** = sum of the prices ÷ number of prices, plus the lowest and highest
+- **change %** = (average − average of the period before) ÷ average of the period before × 100
+- **overall change %** = average of the fish's change %, using only fish with
+  prices in both periods, so a fish that was not sold last week does not
+  change the result
+
+It also counts vendor suggestions, new and approved vendors, the average fuel
+price, rainy and stormy days and holidays (the independent variables of the
+forecast), which help explain a change.
+
+- **When it runs:** at the first login after the period ends, or when the
+  Administrator opens the system. Missing reports of the last 4 weeks and 3
+  months are made too, so none is skipped.
+- **Saved numbers:** an old report does not change by itself. **Update**
+  computes it again after late prices are imported.
+- Downloads are PDF or Excel, and are listed under Generated Reports.
+- **Goal:** regular reports with the same formula every time → transparency and
+  better market information.
 
 ---
 

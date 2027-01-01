@@ -57,6 +57,8 @@ from .views import (
     delete_leftover_record,
     spoilage_rate,
     reports,
+    auto_reports,
+    refresh_auto_report,
     pending_registrations,
     registration_options,
     view_verification_document,
@@ -305,6 +307,9 @@ urlpatterns = [
     path("price-alerts/", price_alerts, name="price-alerts"),
     path("spoilage-rate/", spoilage_rate, name="spoilage-rate"),
 
+    # Weekly and monthly reports made by the system.
+    path("auto-reports/", auto_reports, name="auto-reports"),
+    path("auto-reports/<int:report_id>/refresh/", refresh_auto_report, name="refresh-auto-report"),
     # Log of exported reports.
     path(
         "reports/",

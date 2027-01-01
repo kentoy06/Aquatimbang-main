@@ -37,6 +37,8 @@ import PagedTable from "./components/PagedTable.jsx";
 import FishNameField from "./components/FishNameField.jsx";
 import SimilarFishNames from "./components/SimilarFishNames.jsx";
 import { fishMergeNotifications, useFishMerges } from "./api/fishMerges.js";
+import AutoReports from "./components/AutoReports.jsx";
+import { autoReportNotifications, useAutoReports } from "./api/autoReports.js";
 import NonFishItems from "./components/NonFishItems.jsx";
 import SpeciesFilterBar, { sortSpecies } from "./components/SpeciesFilterBar.jsx";
 import { OtherNamesField, splitNames } from "./components/FishNameField.jsx";
@@ -680,9 +682,10 @@ useEffect(() => {
   ];
 
   const fishMerges = useFishMerges(species.length > 0, species.length);
+  const autoReports = useAutoReports(species.length > 0);
   const notifications = useMemo(
-    () => [...buildNotifications(users, priceRecords, species, municipalities, suggestions), ...fishMergeNotifications(fishMerges, "Fish Species")],
-    [users, priceRecords, species, municipalities, suggestions, fishMerges],
+    () => [...buildNotifications(users, priceRecords, species, municipalities, suggestions), ...fishMergeNotifications(fishMerges, "Fish Species"), ...autoReportNotifications(autoReports.reports, "Reports Management")],
+    [users, priceRecords, species, municipalities, suggestions, fishMerges, autoReports.reports],
   );
   // Seen / dismissed notifications are remembered per user on this device.
   const { dismissed: dismissedNotifs, setDismissed: setDismissedNotifs, seen: seenNotifs, markSeen: markNotifsSeen, unread: unreadNotifs } = useNotificationState(notifications);
@@ -785,7 +788,7 @@ useEffect(() => {
         return (
           <ReportsManagement
             users={users} species={species} logs={logs} priceRecords={priceRecords}
-            notify={notify}
+            notify={notify} autoReports={autoReports}
           />
         );
       case "Activity Logs":
@@ -4224,7 +4227,7 @@ function GeneratedReportsLog({ reloadKey }) {
   );
 }
 
-function ReportsManagement({ users, species, logs, priceRecords, notify }) {
+function ReportsManagement({ users, species, logs, priceRecords, notify, autoReports }) {
   const [reportType, setReportType] = useState("User Report");
   const [factors, setFactors] = useState([]);
   const [exporting, setExporting] = useState("");
@@ -4285,16 +4288,21 @@ function ReportsManagement({ users, species, logs, priceRecords, notify }) {
       <div className="page-title">
         <div>
           <h2>Reports Management</h2>
-          <p>Generate reports across users, species, system activity, price data, and external factors.</p>
-        </div>
-        <div className="filter-row">
-          <button className="secondary-btn" onClick={() => exportAs("CSV")} disabled={!rows.length || exporting !== ""}>{exporting === "CSV" ? "Exporting…" : "↓ CSV"}</button>
-          <button className="secondary-btn" onClick={() => exportAs("XLSX")} disabled={!rows.length || exporting !== ""}>{exporting === "XLSX" ? "Exporting…" : "↓ Export Excel"}</button>
-          <button className="primary-btn" onClick={() => exportAs("PDF")} disabled={!rows.length || exporting !== ""}>{exporting === "PDF" ? "Exporting…" : "↓ Export PDF"}</button>
+          <p>Weekly and monthly reports are made for you. You can also export other reports by hand.</p>
         </div>
       </div>
 
+      <AutoReports state={autoReports} notify={notify} onExported={() => setLogKey((k) => k + 1)} />
+
       <div className="panel">
+        <div className="panel-header">
+          <div><h3>Other Reports</h3><p>Choose a report, then export everything in it.</p></div>
+          <div className="filter-row">
+            <button className="secondary-btn" onClick={() => exportAs("CSV")} disabled={!rows.length || exporting !== ""}>{exporting === "CSV" ? "Exporting…" : "↓ CSV"}</button>
+            <button className="secondary-btn" onClick={() => exportAs("XLSX")} disabled={!rows.length || exporting !== ""}>{exporting === "XLSX" ? "Exporting…" : "↓ Export Excel"}</button>
+            <button className="primary-btn" onClick={() => exportAs("PDF")} disabled={!rows.length || exporting !== ""}>{exporting === "PDF" ? "Exporting…" : "↓ Export PDF"}</button>
+          </div>
+        </div>
         <div className="tabs">
           {REPORT_TYPES.map((t) => (
             <button key={t} className={reportType === t ? "tab active-tab" : "tab"} onClick={() => setReportType(t)}>

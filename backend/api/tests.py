@@ -4171,3 +4171,54 @@ class PriceAlertTests(TestCase):
         self.assertEqual(self.alerts(), [])
         lgu = self.make("lgu_alert", Role.objects.get_or_create(name="LGU Officer")[0])
         self.assertEqual(self.api(lgu).get("/api/price-alerts/").status_code, 403)
+
+
+class AutoReportTests(TestCase):
+    """NOTE: weekly and monthly reports are made by the system."""
+
+    setUp, make, api = SpoilageTests.setUp, SpoilageTests.make, SpoilageTests.api
+
+    def price(self, fish, day, amount, status="published"):
+        PriceRecord.objects.create(fish_species=fish, municipality=self.cebu, price_per_kg=Decimal(amount), recorded_date=day, status=status)
+
+    def test_periods(self):
+        from datetime import date
+        from .auto_reports import finished_periods, period_label
+        periods = finished_periods(date(2027, 1, 1))  # a Friday
+        self.assertEqual(periods[0], ("weekly", date(2026, 12, 21), date(2026, 12, 27)))
+        self.assertEqual(periods[4:6], [("monthly", date(2026, 12, 1), date(2026, 12, 31)), ("monthly", date(2026, 11, 1), date(2026, 11, 30))])
+        self.assertEqual(period_label(*periods[0]), "Dec 21 – Dec 27, 2026")
+        self.assertEqual(period_label("weekly", date(2026, 12, 28), date(2027, 1, 3)), "Dec 28, 2026 – Jan 3, 2027")
+        self.assertEqual(finished_periods(date(2026, 12, 28))[0][1], date(2026, 12, 21))  # on Monday the week before is finished
+
+    def test_numbers(self):
+        from datetime import date
+        from .auto_reports import build
+        new, down = FishSpecies.objects.create(name="Bangus"), FishSpecies.objects.create(name="Tilapia")
+        for day, amount in ((21, "210"), (27, "230"), (14, "200"), (20, "200")):
+            self.price(self.fish, date(2026, 12, day), amount)
+        self.price(self.fish, date(2026, 12, 22), "900", "rejected")
+        self.price(new, date(2026, 12, 23), "150")
+        self.price(down, date(2026, 12, 15), "100"), self.price(down, date(2026, 12, 24), "95")
+        data = build("weekly", date(2026, 12, 21), date(2026, 12, 27))
+        rows = {f["fish"]: f for f in data["fish"]}
+        self.assertEqual((rows["Alumahan"]["average"], rows["Alumahan"]["lowest"], rows["Alumahan"]["highest"], rows["Alumahan"]["change_percent"]), (220, 210, 230, 10.0))
+        self.assertIsNone(rows["Bangus"]["change_percent"])
+        self.assertEqual((data["price_count"], data["fish_count"], data["compared_count"], data["overall_change_percent"]), (4, 3, 2, 2.5))
+        self.assertEqual((data["biggest_rise"]["fish"], data["biggest_fall"]["fish"]), ("Alumahan", "Tilapia"))
+
+    def test_made_once_kept_and_updated_on_request(self):
+        from .auto_reports import finished_periods
+        from .models import AutoReport
+        admin = self.make("report_admin", Role.objects.get_or_create(name="Administrator")[0])
+        self.assertEqual(self.api(self.vendors[0]).get("/api/auto-reports/").status_code, 403)
+        done = APIClient().post("/api/auth/login/", {"username": "v0", "password": "TestPass123!"}, format="json")
+        self.assertEqual(done.status_code, 200)
+        self.assertEqual(AutoReport.objects.count(), 7)  # made at login, 4 weeks and 3 months
+        client = self.api(admin)
+        report = next(r for r in client.get("/api/auto-reports/").data if r["kind"] == "weekly")
+        self.price(self.fish, finished_periods(timezone.localdate())[0][1], "200")  # a late price
+        again = {r["id"]: r for r in client.get("/api/auto-reports/").data}
+        self.assertEqual((len(again), again[report["id"]]["data"]["price_count"]), (7, 0))
+        updated = client.post(f"/api/auto-reports/{report['id']}/refresh/")
+        self.assertEqual((updated.status_code, updated.data["data"]["price_count"]), (200, 1))
