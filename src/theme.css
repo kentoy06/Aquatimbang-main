@@ -2946,3 +2946,8 @@ html[data-theme="dark"] :is(.guidelines-pill, .page-stats span, .doc-chip, .cont
 .leftover-tip { margin: 0 0 12px; font-size: 13.5px; color: #475467; }
 .leftover-cancel { margin-left: 8px; }
 @media (max-width: 640px) { .kilos-left { grid-template-columns: minmax(0, 1fr); } .content .kilos-left .input-with-unit { flex: 1 1 110px; } }
+
+/* NOTE: big price change of a fish the vendor sells (My Fish Today). */
+.price-change { display: inline-block; justify-self: start; align-self: flex-start; width: fit-content; margin: 2px 0; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 700; }
+.price-change.up { background: #fef3f2; color: #b42318; }
+.price-change.down { background: #ecfdf3; color: #067647; }

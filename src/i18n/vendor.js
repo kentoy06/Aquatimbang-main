@@ -56,6 +56,12 @@ const PHRASES = {
     "Wala pay presyo sa LGU? Ang Profit Helper makakuwenta og patas nga presyo gikan sa imong kaugalingong gasto.",
   ],
   "Compute my price": ["Kuwentahin ang presyo ko", "Kuwentaha ang akong presyo"],
+  // Price alerts
+  "▲ {fish} is up {pct}%": ["▲ Tumaas ang {fish} ng {pct}%", "▲ Misaka ang {fish} og {pct}%"],
+  "▼ {fish} is down {pct}%": ["▼ Bumaba ang {fish} ng {pct}%", "▼ Minubo ang {fish} og {pct}%"],
+  "From {from} to {to} per kg since {since}.": ["Mula {from} naging {to} kada kilo simula {since}.", "Gikan {from} nahimong {to} matag kilo sukad {since}."],
+  "Check your selling price.": ["Suriin ang iyong presyo ng benta.", "Susiha ang imong presyo sa baligya."],
+  "{pct}% since {since}": ["{pct}% mula {since}", "{pct}% sukad {since}"],
   "No published price yet": ["Wala pang opisyal na presyo", "Wala pay opisyal nga presyo"],
   "You have not chosen the fish you sell. Add them in My Profile.": [
     "Hindi mo pa napipili ang mga isdang tinda mo. Idagdag ito sa Aking Profile.",

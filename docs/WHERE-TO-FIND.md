@@ -40,6 +40,7 @@ Website: https://aquatimbang.pages.dev
 **Dashboard** (side menu):
 - Municipality list shows only active municipalities with prices (Cebu City for now)
 - **End-of-day record** card (top): one line for each fish you computed today or yesterday: enter the kilos left, or press **All sold**. Hidden when nothing is waiting
+- **Price change alerts**: the **bell** (top right) tells when a fish you sell is up or down 12% or more; **My Fish Today** marks it ▲ or ▼ for 7 days. Choose your fish in My Profile → Fish I Sell
 - **My Fish Today**: when a fish has no LGU price, **Compute my price** opens the Profit Helper
 - **My Pending Suggestions** card: press it to open My Suggested Prices
 

@@ -52,6 +52,7 @@ from .views import (
     weight_entries,
     delete_weight_entry,
     leftover_records,
+    price_alerts,
     unrecorded_leftovers,
     delete_leftover_record,
     spoilage_rate,
@@ -301,6 +302,7 @@ urlpatterns = [
     path("leftover-records/", leftover_records, name="leftover-records"),
     path("leftover-records/pending/", unrecorded_leftovers, name="unrecorded-leftovers"),
     path("leftover-records/<int:record_id>/", delete_leftover_record, name="delete-leftover-record"),
+    path("price-alerts/", price_alerts, name="price-alerts"),
     path("spoilage-rate/", spoilage_rate, name="spoilage-rate"),
 
     # Log of exported reports.
